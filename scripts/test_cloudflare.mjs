@@ -32,6 +32,12 @@ try {
     return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ result: { image: data } }) };
   };
   assert.equal(await cf.generateCloudflareImage('a'.repeat(32), 'test-token', 'алмаз'), 'data:image/webp;base64,' + data);
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(JSON.parse(options.body).prompt, 'A speaker holding a megaphone');
+    return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ result: { image: data } }) };
+  };
+  await cf.generateCloudflareImage('a'.repeat(32), 'test-token', 'агітатор', 'A speaker holding a megaphone');
+  assert.ok(imagePrompt('агітатор').includes('megaphone'));
   globalThis.fetch = async () => ({ ok: false, status: 429 });
   await assert.rejects(() => cf.generateCloudflareImage('a'.repeat(32), 'test-token', 'алмаз'), /ліміту/);
   console.log('Cloudflare integration mock tests passed.');
