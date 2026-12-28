@@ -4,6 +4,9 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
+    "images:index": "node scripts/index_images.mjs",
+    "predev": "npm run images:index",
+    "prebuild": "npm run images:index",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
@@ -23,3 +26,4 @@
     "vite": "^7.0.4"
   }
 }
+
