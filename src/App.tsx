@@ -111,7 +111,7 @@ export default function App() {
         </div>
       </section>
       {selected && <section className="panel detail">
-        <p className="eyebrow">03 · МНЕВОНІКИ</p>
+        <p className="eyebrow">03 · МНЕМОНІКИ</p>
         <div className="detail-heading"><h2>{selected.pair}</h2><span className="badge">{selected.algType === 'algorithm' ? 'Алгоритм' : 'Комутатор'}</span></div>
         <p className="formula">{selected.formula}</p>
         <div className="cards">
