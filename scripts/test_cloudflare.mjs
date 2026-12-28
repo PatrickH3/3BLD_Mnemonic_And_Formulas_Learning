@@ -26,12 +26,19 @@ try {
     toDataURL: () => 'data:image/webp;base64,' + data,
   }) };
   globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/ai/run/@cf/meta/m2m100-1.2b')) {
+      assert.deepEqual(JSON.parse(options.body), { text: 'алмаз', source_lang: 'uk', target_lang: 'en' });
+      return { ok: true, json: async () => ({ result: { translated_text: 'diamond' } }) };
+    }
     assert.ok(url.endsWith('/ai/run/@cf/black-forest-labs/flux-1-schnell'));
     assert.equal(options.method, 'POST');
-    assert.ok(JSON.parse(options.body).prompt.includes('алмаз'));
+    assert.ok(JSON.parse(options.body).prompt.includes('diamond'));
+    assert.ok(!JSON.parse(options.body).prompt.includes('алмаз'));
     return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ result: { image: data } }) };
   };
   assert.equal(await cf.generateCloudflareImage('a'.repeat(32), 'test-token', 'алмаз'), 'data:image/webp;base64,' + data);
+  assert.equal(cf.replaceMnemonicWithTranslation('A алмаз icon', 'алмаз', 'diamond'), 'A diamond icon');
+  assert.throws(() => cf.translatedText({ result: {} }));
   globalThis.fetch = async (_url, options) => {
     assert.equal(JSON.parse(options.body).prompt, 'A speaker holding a megaphone');
     return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ result: { image: data } }) };
