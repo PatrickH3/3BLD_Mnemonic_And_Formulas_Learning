@@ -77,11 +77,15 @@ export default function SolveLog({ progress, apiKey, cloudAccount, cloudToken, o
     finally { setBusy(''); }
   }
   async function makeStories(scope: Scope) {
-    if (!apiKey.trim()) { notify('Введіть ключ Gemini у налаштуваннях.', true); return; }
     const rows = storyRows(scope, edges, corners);
-    if (!rows.length || (scope !== 'corners' && parsedEdges.invalid) || (scope !== 'edges' && parsedCorners.invalid)) {
-      notify('Перевірте введені пари.', true); return;
+    if (scope !== 'corners' && parsedEdges.invalid) { notify('У полі пар ребер є непідтримувані символи.', true); return; }
+    if (scope !== 'edges' && parsedCorners.invalid) { notify('У полі пар кутів є непідтримувані символи.', true); return; }
+    if (!rows.length) {
+      notify(scope === 'edges' ? 'Введіть хоча б одну повну пару ребер.' :
+        scope === 'corners' ? 'Введіть хоча б одну повну пару кутів.' : 'Введіть хоча б одну пару ребер або кутів.', true);
+      return;
     }
+    if (!apiKey.trim()) { notify('Введіть ключ Gemini у налаштуваннях.', true); return; }
     if (rows.length > 500 || draft.stories.length > 27) { notify('Забагато пар або історій у записі.', true); return; }
     setBusy('stories'); notify('Gemini створює історії…');
     try {
@@ -133,7 +137,7 @@ export default function SolveLog({ progress, apiKey, cloudAccount, cloudToken, o
       <div className="detail-heading"><div><p className="eyebrow">BLINDFOLD SOLVE LOG</p><h2>Скрамбли</h2></div>
         <button className="outline" disabled={!!busy} onClick={startNew}>＋ Новий запис</button></div>
       {message && <p className={error ? 'field-error' : 'notice'} role={error ? 'alert' : 'status'}>{message}</p>}
-      {error && <button className="text-button" onClick={openSettings}>До налаштувань</button>}
+      {error && /Gemini|Cloudflare|ключ|токен/.test(message) && <button className="text-button" onClick={openSettings}>До налаштувань</button>}
       <fieldset disabled={!!busy} className="solve-fields">
         <label className="field-label">Дата
           <input type="date" value={draft.date.slice(0, 10)} onChange={e => {
@@ -163,6 +167,7 @@ export default function SolveLog({ progress, apiKey, cloudAccount, cloudToken, o
         </div>)}
         <div className="solve-section">
           <h2>Історії</h2>
+          <p className="muted">Для історії кутів достатньо лише пар кутів. Скрамбл, час і ребра необов’язкові.</p>
           <div className="solve-actions">{(['edges', 'corners', 'all'] as const).map(scope =>
             <button className="outline" key={scope} onClick={() => void makeStories(scope)}>
               Згенерувати історії · {scopeLabels[scope]}
