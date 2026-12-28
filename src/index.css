@@ -31,6 +31,7 @@ h2 { font-size: 1.35rem; font-weight: 700; margin: 4px 0 14px; }
 .cards { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .mnemonic { overflow: hidden; border: 1px solid #304157; border-radius: 14px; background: #1b2736; }
 .placeholder { min-height: 75px; display: grid; place-items: center; background: linear-gradient(135deg, #273b4e, #1b293a); color: #829bb1; font-size: 1.5rem; }
+.mnemonic-image { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #f8f9fa; }
 .card-body { padding: 12px; display: grid; gap: 7px; }
 .kind { color: #9aabc0; letter-spacing: .06em; }
 h3 { font-size: clamp(1rem, 3.5vw, 1.3rem); overflow-wrap: anywhere; font-weight: 600; }
