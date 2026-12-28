@@ -1,9 +1,19 @@
 export const imageModels = ['gemini-nano-banana-3', 'gemini-3.1-flash-image'] as const;
 export type ImageModel = typeof imageModels[number];
 
+const subjectDescriptions: Record<string, string> = {
+  'агітатор': 'A public campaign speaker in a simple jacket, holding a megaphone and raising one hand energetically to address an audience. Show only the speaker, from the waist up.',
+};
+
 export function imagePrompt(word: string): string {
-  return `Create a square 1:1 illustration for one Ukrainian memory-training flashcard. Subject (Ukrainian): "${word}".
-Depict the recognizable meaning of the subject as a single centered object or character. Clean stylized modern vector icon illustration, flat-to-soft 2D icon art, crisp dark outlines, soft subtle shading, vibrant balanced colors, cohesive educational icon style. Uniform solid very light off-white background #F8F9FA, generous empty padding around the subject, high readability at small mobile size. No gradients in the background, no noise, no complex scene, no border. NO TEXT, no letters, numbers, labels, logos, signatures or watermarks.`;
+  const subject = subjectDescriptions[word.trim().toLocaleLowerCase('uk')] ??
+    `The recognizable meaning of the Ukrainian mnemonic "${word.trim()}". Depict its characteristic appearance and distinguishing features as one object or character.`;
+  return `Create a square 1:1 illustration for a memory-training flashcard.
+Subject: ${subject}
+Composition: one centered subject, generous empty padding, clear silhouette, readable at small mobile size.
+Style: clean modern stylized vector icon illustration, flat-to-soft 2D icon art, crisp dark outlines, soft subtle shading, vibrant balanced colors, cohesive educational icon style.
+Background: uniform solid very light off-white #F8F9FA. No background gradients, noise, complex scenes or borders.
+No text, letters, numbers, labels, logos, signatures or watermarks.`;
 }
 
 export function extractImage(response: unknown): string {
@@ -19,7 +29,7 @@ export function extractImage(response: unknown): string {
   return `data:${mime};base64,${image.data}`;
 }
 
-export async function generateImage(key: string, model: ImageModel, word: string): Promise<string> {
+export async function generateImage(key: string, model: ImageModel, word: string, prompt = imagePrompt(word)): Promise<string> {
   if (!key.trim()) throw new Error('Введіть ключ Gemini у налаштуваннях.');
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 300_000);
@@ -27,7 +37,7 @@ export async function generateImage(key: string, model: ImageModel, word: string
     const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key.trim(), 'Api-Revision': '2026-05-20' },
-      body: JSON.stringify({ model, input: imagePrompt(word), store: false, response_format: { type: 'image', aspect_ratio: '1:1' } }),
+      body: JSON.stringify({ model, input: prompt, store: false, response_format: { type: 'image', aspect_ratio: '1:1' } }),
       signal: controller.signal,
     });
     if (!response.ok) {
