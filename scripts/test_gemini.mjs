@@ -40,6 +40,11 @@ try {
   assert.equal(calls, 1);
   await assert.rejects(() => gemini.generateImage('', 'gemini-nano-banana-3', 'алмаз'));
   assert.equal(calls, 1);
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(JSON.parse(options.body).input, 'A speaker holding a megaphone');
+    return { ok: true, json: async () => payload };
+  };
+  await gemini.generateImage('test-key', 'gemini-nano-banana-3', 'агітатор', 'A speaker holding a megaphone');
   console.log('Gemini integration mock tests passed.');
 } finally {
   await server.close();
