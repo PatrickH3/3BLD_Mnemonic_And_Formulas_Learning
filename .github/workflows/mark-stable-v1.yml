@@ -1,0 +1,18 @@
+name: Mark stable version
+on:
+  push:
+    branches: ['chore/stable-v1-tag']
+    paths: ['.github/workflows/mark-stable-v1.yml']
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create stable tag
+        run: |
+          git tag v1.0-stable acc1d91297c70d4de56a9a13ca79302515ba61ee
+          git push origin refs/tags/v1.0-stable
