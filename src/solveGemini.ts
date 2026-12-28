@@ -16,6 +16,17 @@ export function storyRequest(scope: Scope, rows: PairRow[]): string {
     })) });
 }
 
+type GeminiResponse = { status: number; ok: boolean; json: () => Promise<unknown> };
+
+export async function retryUnavailable(send: () => Promise<GeminiResponse>): Promise<GeminiResponse> {
+  const delays = [1000, 3000];
+  for (let attempt = 0; ; attempt++) {
+    const response = await send();
+    if (response.status !== 503 || attempt >= delays.length) return response;
+    await new Promise<void>(resolve => window.setTimeout(resolve, delays[attempt]));
+  }
+}
+
 async function structuredGemini(key: string, input: string, schema: object): Promise<unknown> {
   if (!key.trim()) throw new Error('Введіть ключ Gemini API у налаштуваннях.');
   const controller = new AbortController();
@@ -24,16 +35,19 @@ async function structuredGemini(key: string, input: string, schema: object): Pro
     const url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
     const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key.trim(), 'Api-Revision': '2026-05-20' };
     const data = { model, input, store: false, response_format: { type: 'text', mime_type: 'application/json', schema } };
-    let response: { status: number; ok: boolean; json: () => Promise<unknown> };
+    const send = async (): Promise<GeminiResponse> => {
     if (Capacitor.isNativePlatform()) {
       const native = await CapacitorHttp.request({
         url, method: 'POST', headers, data, responseType: 'json', connectTimeout: 30000, readTimeout: 180000,
       });
-      response = { status: native.status, ok: native.status >= 200 && native.status < 300,
+      return { status: native.status, ok: native.status >= 200 && native.status < 300,
         json: async () => typeof native.data === 'string' ? JSON.parse(native.data) : native.data };
     } else {
-      response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(data), signal: controller.signal });
+      return await fetch(url, { method: 'POST', headers, body: JSON.stringify(data), signal: controller.signal });
     }
+    };
+    const response = await retryUnavailable(send);
+    if (response.status === 503) throw new Error('Gemini тимчасово недоступний (503). Після трьох спроб сервіс не відповів. Спробуйте пізніше.');
     if (response.status === 429) throw new Error('Квоту Gemini вичерпано. Спробуйте пізніше.');
     if (response.status === 401 || response.status === 403) throw new Error('Gemini не дозволив запит. Перевірте доступ до API.');
     if (!response.ok) throw new Error('Gemini повернув помилку ' + response.status + '.');
