@@ -137,3 +137,6 @@ input, select { min-width: 0; border: 1px solid #40536b; border-radius: 10px; ba
   .nav-item:nth-child(3) { grid-column: 3; }
   .nav-item { padding: 9px 4px; font-size: .87rem; }
 }
+
+.solve-pair-words { display: grid; gap: 8px; min-width: 0; }
+.solve-pair-words .prompt-editor .outline { margin-top: 8px; }
