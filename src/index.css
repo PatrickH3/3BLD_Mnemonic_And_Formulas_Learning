@@ -44,3 +44,11 @@ h3 { font-size: clamp(1rem, 3.5vw, 1.3rem); overflow-wrap: anywhere; font-weight
 .notice { padding: 12px; background: #23384a; border-radius: 10px; }
 @media (max-width: 380px) { .card-body { padding: 8px; } .outline { padding: 8px; } }
 
+
+.training-content { display: grid; gap: 12px; margin: 18px 0; }
+.training-content > button { justify-self: start; }
+.mode-buttons, .choice-list { justify-content: flex-start; }
+.choice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.session-meta { display: flex; justify-content: space-between; color: #aebdd0; font-size: .9rem; }
+.prompt { font-size: 2rem; color: #77d8bf; }
+.stats { border-top: 1px solid #34455b; margin-top: 20px; padding-top: 12px; display: grid; gap: 6px; }
