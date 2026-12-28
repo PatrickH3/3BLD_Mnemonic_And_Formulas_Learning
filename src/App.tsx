@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import SolveLog from './SolveJournal';
+import { loadSolves, parseSolves, replaceSolves } from './solveLog';
 import { Capacitor } from '@capacitor/core';
 import { allMnemonics, customMnemonic, letters, pairs, pairById, loadProgress, parseProgress, resetProgress, storageKey } from './model';
 import type { Attempt, Mnemonic, Pair, Progress } from './model';
@@ -48,7 +50,7 @@ export default function App() {
     return saved?.l1 ?? letters[0].letter;
   });
   const [selectedId, setSelectedId] = useState<number | null>(progress.lastPairId);
-  const [screen, setScreen] = useState<'learn' | 'training' | 'settings'>('learn');
+  const [screen, setScreen] = useState<'learn' | 'training' | 'solves' | 'settings'>('learn');
   const [notice, setNotice] = useState('');
   const [resetScope, setResetScope] = useState('all');
   const [trainingVersion, setTrainingVersion] = useState(0);
@@ -160,7 +162,7 @@ export default function App() {
   }
   async function exportBackup() {
     let backup: string;
-    try { backup = JSON.stringify({ ...progress, generatedImages: await exportImages() }, null, 2); }
+    try { backup = JSON.stringify({ ...progress, generatedImages: await exportImages(), solves: await loadSolves() }, null, 2); }
     catch (error) { setNotice(error instanceof Error ? error.message : 'Не вдалося підготувати копію.'); return; }
     if (Capacitor.isNativePlatform()) {
       try {
@@ -191,8 +193,10 @@ export default function App() {
       const raw: unknown = JSON.parse(await file.text());
       const imported = parseProgress(raw);
       const images = parseImages((raw as Record<string, unknown>).generatedImages, imported);
+      const solves = parseSolves((raw as Record<string, unknown>).solves);
       if (!window.confirm('Замінити поточний прогрес даними з резервної копії?')) return;
       await replaceImages(images);
+      await replaceSolves(solves);
       setGeneratedKeys(new Set(Object.keys(images)));
       setProgress(imported);
       setResetEvent(null);
@@ -212,7 +216,7 @@ export default function App() {
     <header className="topbar">
       <div><p className="eyebrow">КУБИК РУБІКА · 3×3</p><h1>UFR 3-Style</h1></div>
       <nav className="main-nav" aria-label="Розділи">
-        {([{ id: 'learn', label: 'Навчання' }, { id: 'training', label: 'Практика' }] as const).map(item =>
+        {([{ id: 'learn', label: 'Навчання' }, { id: 'training', label: 'Практика' }, { id: 'solves', label: 'Скрамбли' }] as const).map(item =>
           <button key={item.id} className={screen === item.id ? 'nav-item active' : 'nav-item'}
             aria-current={screen === item.id ? 'page' : undefined} onClick={() => { setScreen(item.id); setNotice(''); }}>{item.label}</button>)}
         <button className={screen === 'settings' ? 'gear active' : 'gear'} aria-label="Налаштування"
@@ -225,6 +229,8 @@ export default function App() {
       </nav>
     </header>
     {notice && <p className="notice" role="status">{notice}</p>}
+    <div hidden={screen !== 'solves'}><SolveLog key={trainingVersion} progress={progress} apiKey={apiKey}
+      cloudAccount={cloudAccount} cloudToken={cloudToken} openSettings={() => { setScreen('settings'); setNotice(''); }} /></div>
     <div hidden={screen !== 'training'}><Training key={trainingVersion} progress={progress} onRecord={recordAnswer} generatedKeys={generatedKeys}
       active={screen === 'training'} resetEvent={resetEvent} /></div>
     {screen === 'settings' ? <section className="panel settings">
