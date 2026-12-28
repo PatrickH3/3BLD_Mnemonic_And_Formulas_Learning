@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom',
+  optimizeDeps: { noDiscovery: true, include: [] } });
+try {
+  const log = await server.ssrLoadModule('/src/solveLog.ts');
+  const model = await server.ssrLoadModule('/src/model.ts');
+  const gem = await server.ssrLoadModule('/src/solveGemini.ts');
+  assert.deepEqual(log.parsePairs('аб, ВГ-ДЕ ж'), { pairs: ['АБ','ВГ','ДЕ'], parity: 'Ж', invalid: '' });
+  assert.deepEqual(log.parsePairs('АБВГДЕ'), log.parsePairs('АБ ВГ ДЕ'));
+  assert.equal(log.parsePairs('АБ1').invalid, '1');
+  assert.equal(log.parsePairs('АБ'.repeat(40)).pairs.length, 40);
+  const progress = model.emptyProgress();
+  const pair = model.pairs[0];
+  const rows = log.pairRows('corners', pair.pair + pair.pair, progress, {});
+  assert.equal(rows.length, 2);
+  assert.ok(rows[0].options.length > 0 && rows[0].options.length <= 4);
+  assert.equal(log.pairRows('edges', 'АБ', progress, { 'edges:0': 'слово' })[0].selected, 'слово');
+  const demo = [{ key: 'edges:0', pair: 'АБ', options: ['кіт','пес'], selected: 'кіт' },
+    { key: 'edges:1', pair: 'ВГ', options: ['ліс'], selected: 'ліс' }];
+  assert.ok(log.validateStoryWords('Кіт бачить ліс.', ['кіт','ліс'], demo));
+  assert.equal(log.validateStoryWords('Ліс бачить кіт.', ['кіт','ліс'], demo), false);
+  const record = log.newSolve();
+  assert.deepEqual(log.parseSolves(undefined), []);
+  assert.equal(log.parseSolves([record])[0].id, record.id);
+  assert.throws(() => log.parseSolves([{ ...record, primaryStoryId: 'missing' }]));
+  assert.throws(() => log.parseSolves([{ ...record, stories: [{ id: 'a', scope: 'all', text: 'x', words: [], image: 'bad' }] }]));
+  globalThis.window = { setTimeout, clearTimeout };
+  globalThis.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    assert.ok(body.input.includes('кіт'));
+    return { ok: true, status: 200, json: async () => ({ output_text: JSON.stringify({ stories: [
+      { text: 'Кіт бачить ліс.', words: ['кіт','ліс'] },
+      { text: 'Кіт біжить у ліс.', words: ['кіт','ліс'] }
+    ] }) }) };
+  };
+  assert.equal((await gem.generateStories('test-key', 'edges', demo)).length, 2);
+  globalThis.fetch = async () => ({ ok: false, status: 429 });
+  await assert.rejects(() => gem.generateStories('test-key', 'edges', demo), /квоту/i);
+  console.log('Solve log tests passed.');
+} finally { await server.close(); }
