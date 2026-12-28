@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { newId, validateStoryWords } from './solveLog';
 import type { PairRow, Scope, Story } from './solveLog';
 
@@ -20,13 +21,19 @@ async function structuredGemini(key: string, input: string, schema: object): Pro
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 180000);
   try {
-    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key.trim(), 'Api-Revision': '2026-05-20' },
-      body: JSON.stringify({ model, input, store: false,
-        response_format: { type: 'text', mime_type: 'application/json', schema } }),
-      signal: controller.signal,
-    });
+    const url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+    const headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key.trim(), 'Api-Revision': '2026-05-20' };
+    const data = { model, input, store: false, response_format: { type: 'text', mime_type: 'application/json', schema } };
+    let response: { status: number; ok: boolean; json: () => Promise<unknown> };
+    if (Capacitor.isNativePlatform()) {
+      const native = await CapacitorHttp.request({
+        url, method: 'POST', headers, data, responseType: 'json', connectTimeout: 30000, readTimeout: 180000,
+      });
+      response = { status: native.status, ok: native.status >= 200 && native.status < 300,
+        json: async () => typeof native.data === 'string' ? JSON.parse(native.data) : native.data };
+    } else {
+      response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(data), signal: controller.signal });
+    }
     if (response.status === 429) throw new Error('Квоту Gemini вичерпано. Спробуйте пізніше.');
     if (response.status === 401 || response.status === 403) throw new Error('Gemini не дозволив запит. Перевірте доступ до API.');
     if (!response.ok) throw new Error('Gemini повернув помилку ' + response.status + '.');
@@ -37,7 +44,7 @@ async function structuredGemini(key: string, input: string, schema: object): Pro
       .flatMap(s => s.content ?? []).filter(c => c.type === 'text').map(c => c.text ?? '').join('');
     try { return JSON.parse(text); } catch { throw new Error('Gemini повернув некоректний JSON. Спробуйте ще раз.'); }
   } catch (error) {
-    if (error instanceof TypeError) throw new Error('Не вдалося з’єднатися з Gemini.');
+    if (error instanceof TypeError) throw new Error('Не вдалося з’єднатися з API Gemini. Спробуйте ще раз.');
     if (error instanceof Error && error.name === 'AbortError') throw new Error('Час очікування Gemini вичерпано.');
     throw error;
   } finally { window.clearTimeout(timer); }
