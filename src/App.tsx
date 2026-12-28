@@ -5,7 +5,7 @@ import type { Attempt, Mnemonic, Pair, Progress } from './model';
 import Training from './Training';
 import MnemonicImage, { hasBundledImage } from './MnemonicImage';
 import { schedule } from './studyLogic';
-import { generateImage, imageModels } from './geminiImages';
+import { generateImage, imageModels, imagePrompt } from './geminiImages';
 import { generateCloudflareImage } from './cloudflareImages';
 import type { ImageModel } from './geminiImages';
 import { deleteImage, exportImages, imageKey, imageKeys, parseImages, replaceImages, saveImage } from './imageStore';
@@ -60,6 +60,7 @@ export default function App() {
   const [imageModel, setImageModel] = useState<ImageModel>(imageModels[0]);
   const [generatedKeys, setGeneratedKeys] = useState<Set<string>>(new Set());
   const [generating, setGenerating] = useState<string | null>(null);
+  const [promptDrafts, setPromptDrafts] = useState<Record<string, string>>({});
   const [imageMessage, setImageMessage] = useState('');
   const [imageFeedback, setImageFeedback] = useState<{ key: string; message: string; error: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -119,12 +120,14 @@ export default function App() {
       setScreen('settings'); setNotice('Заповніть поля вибраного сервісу в налаштуваннях.'); return;
     }
     const key = imageKey(pairId, mnemonic.slot);
+    const prompt = (promptDrafts[key] ?? imagePrompt(mnemonic.text)).trim();
+    if (!prompt || prompt.length > 2048) { setImageFeedback({ key, message: 'Промпт має містити від 1 до 2048 символів.', error: true }); return; }
     setGenerating(key);
     setImageFeedback({ key, message: 'Генерація може тривати до кількох хвилин.', error: false });
     try {
       const data = provider === 'cloudflare'
-        ? await generateCloudflareImage(cloudAccount, cloudToken, mnemonic.text)
-        : await generateImage(apiKey, imageModel, mnemonic.text);
+        ? await generateCloudflareImage(cloudAccount, cloudToken, mnemonic.text, prompt)
+        : await generateImage(apiKey, imageModel, mnemonic.text, prompt);
       await saveImage(key, data);
       setGeneratedKeys(old => new Set([...old, key]));
       setImageFeedback({ key, message: 'Картинку збережено на цьому пристрої.', error: false });
@@ -314,14 +317,33 @@ export default function App() {
                 onClick={() => favorite(m.slot)}>
                 {progress.favorites[selected.id] === m.slot ? '★ Улюблена' : '☆ Обрати'}
               </button>
+              {!hasBundledImage(m) && <details className="prompt-editor">
+                <summary>Промпт для генерації</summary>
+                <label className="field-label">Повний опис, який отримає модель
+                  <textarea rows={9} maxLength={2048}
+                    value={promptDrafts[imageKey(selected.id, m.slot)] ?? imagePrompt(m.text)}
+                    onChange={e => {
+                      const key = imageKey(selected.id, m.slot);
+                      setPromptDrafts(old => ({ ...old, [key]: e.target.value }));
+                    }} />
+                </label>
+                <button className="text-button" onClick={() => {
+                  const key = imageKey(selected.id, m.slot);
+                  setPromptDrafts(old => { const next = { ...old }; delete next[key]; return next; });
+                }}>Відновити типовий промпт</button>
+              </details>}
               {!hasBundledImage(m) && !generatedKeys.has(imageKey(selected.id, m.slot)) &&
                 <button className="text-button" disabled={!!generating} onClick={() => void makeImage(selected.id, m)}>
                   {generating === imageKey(selected.id, m.slot) ? 'Генерується…' : '✧ Згенерувати картинку'}
                 </button>}
               {imageFeedback?.key === imageKey(selected.id, m.slot) &&
                 <p className={imageFeedback.error ? 'field-error' : 'muted'} role={imageFeedback.error ? 'alert' : 'status'}>{imageFeedback.message}</p>}
-              {generatedKeys.has(imageKey(selected.id, m.slot)) &&
-                <button className="text-button" onClick={() => void removeImage(selected.id, m.slot)}>Видалити картинку</button>}
+              {generatedKeys.has(imageKey(selected.id, m.slot)) && <>
+                <button className="text-button" disabled={!!generating} onClick={() => void makeImage(selected.id, m)}>
+                  {generating === imageKey(selected.id, m.slot) ? 'Генерується…' : 'Згенерувати повторно'}
+                </button>
+                <button className="text-button" disabled={!!generating} onClick={() => void removeImage(selected.id, m.slot)}>Видалити картинку</button>
+              </>}
               {m.kind === 'custom' && <button className="text-button" disabled={!!generating} onClick={() => void removeCustom(m.slot)}>Видалити слово</button>}
             </div>
           </article>)}
