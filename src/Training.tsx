@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { pairById } from './model';
 import type { Attempt, Pair, Progress } from './model';
-import { chosenMnemonic, duePairs, makeChoices, nextPair, shuffle } from './training';
+import { chosenMnemonic, duePairs, makeChoices, nextPair, shuffle } from './studyLogic';
 
 type Mode = 'blitz' | 'review' | 'reverse';
 type RecordAnswer = (answer: Attempt, quality: number) => void;
