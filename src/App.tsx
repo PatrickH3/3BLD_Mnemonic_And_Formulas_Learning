@@ -6,6 +6,7 @@ import Training from './Training';
 import MnemonicImage, { hasBundledImage } from './MnemonicImage';
 import { schedule } from './studyLogic';
 import { generateImage, imageModels } from './geminiImages';
+import { generateCloudflareImage } from './cloudflareImages';
 import type { ImageModel } from './geminiImages';
 import { deleteImage, exportImages, imageKey, imageKeys, parseImages, replaceImages, saveImage } from './imageStore';
 
@@ -52,6 +53,9 @@ export default function App() {
   const [resetScope, setResetScope] = useState('all');
   const [trainingVersion, setTrainingVersion] = useState(0);
   const [resetEvent, setResetEvent] = useState<{ scope: string; serial: number } | null>(null);
+  const [provider, setProvider] = useState<'cloudflare' | 'gemini'>('cloudflare');
+  const [cloudAccount, setCloudAccount] = useState('');
+  const [cloudToken, setCloudToken] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [imageModel, setImageModel] = useState<ImageModel>(imageModels[0]);
   const [generatedKeys, setGeneratedKeys] = useState<Set<string>>(new Set());
@@ -111,12 +115,16 @@ export default function App() {
     });
   }
   async function makeImage(pairId: number, mnemonic: Mnemonic) {
-    if (!apiKey.trim()) { setScreen('settings'); setNotice('Введіть ключ Gemini для цього запуску.'); return; }
+    if ((provider === 'gemini' && !apiKey.trim()) || (provider === 'cloudflare' && (!cloudAccount.trim() || !cloudToken.trim()))) {
+      setScreen('settings'); setNotice('Заповніть поля вибраного сервісу в налаштуваннях.'); return;
+    }
     const key = imageKey(pairId, mnemonic.slot);
     setGenerating(key);
     setImageFeedback({ key, message: 'Генерація може тривати до кількох хвилин.', error: false });
     try {
-      const data = await generateImage(apiKey, imageModel, mnemonic.text);
+      const data = provider === 'cloudflare'
+        ? await generateCloudflareImage(cloudAccount, cloudToken, mnemonic.text)
+        : await generateImage(apiKey, imageModel, mnemonic.text);
       await saveImage(key, data);
       setGeneratedKeys(old => new Set([...old, key]));
       setImageFeedback({ key, message: 'Картинку збережено на цьому пристрої.', error: false });
@@ -218,6 +226,26 @@ export default function App() {
       active={screen === 'training'} resetEvent={resetEvent} /></div>
     {screen === 'settings' ? <section className="panel settings">
       <div className="gemini-settings">
+        <h2>Генерація картинок</h2>
+        <label className="field-label">Сервіс
+          <select value={provider} onChange={e => setProvider(e.target.value as 'cloudflare' | 'gemini')}>
+            <option value="cloudflare">Cloudflare Workers AI · FLUX.1 Schnell</option>
+            <option value="gemini">Gemini Nano Banana</option>
+          </select>
+        </label>
+        {provider === 'cloudflare' && <>
+          <label className="field-label">Cloudflare Account ID
+            <input value={cloudAccount} onChange={e => setCloudAccount(e.target.value)} placeholder="Account ID" autoComplete="off" />
+          </label>
+          <label className="field-label">Cloudflare API token
+            <input type="password" value={cloudToken} onChange={e => setCloudToken(e.target.value)} placeholder="Вставте токен" autoComplete="off" />
+          </label>
+          <p>Використовується безкоштовна квота Workers AI, якщо доступна для вашого плану. На платному плані можливі списання понад квоту. Значення діють до перезапуску застосунку.</p>
+          <a href="https://developers.cloudflare.com/workers-ai/get-started/rest-api/" target="_blank" rel="noreferrer">Інструкція Cloudflare</a>
+          {(cloudAccount || cloudToken) && <button className="text-button" onClick={() => { setCloudAccount(''); setCloudToken(''); }}>Очистити поля</button>}
+        </>}
+      </div>
+      {provider === 'gemini' && <div className="gemini-settings">
         <h2>Gemini Nano Banana</h2>
         <label className="field-label">Ключ Gemini API
           <input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)}
@@ -231,7 +259,7 @@ export default function App() {
         </label>
         <p>Ключ використовується лише під час цього запуску. Запит надсилається до Google після натискання «Згенерувати». Можлива оплата за API.</p>
         {apiKey && <button className="text-button" onClick={() => setApiKey('')}>Очистити ключ</button>}
-      </div>
+      </div>}
       <h2>Резервна копія</h2>
       <p>Збережіть власні мнемоніки, картинки, улюблені та прогрес повторень у файл JSON.</p>
       <div className="actions">
