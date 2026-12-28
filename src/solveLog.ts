@@ -19,8 +19,13 @@ export function newSolve(): Solve {
   return { id: newId(), date: new Date().toISOString(), scramble: '', time: '', result: '',
     edges: '', corners: '', selections: {}, stories: [], primaryStoryId: null };
 }
+const latinLetters: Record<string, string> = {
+  A: 'А', B: 'Б', V: 'В', G: 'Г', H: 'Г', D: 'Д', E: 'Е', Z: 'З', Y: 'И', I: 'І',
+  J: 'Й', K: 'К', L: 'Л', M: 'М', N: 'Н', O: 'О', P: 'П', R: 'Р', S: 'С',
+  T: 'Т', U: 'У', F: 'Ф', X: 'Х', C: 'Ц', Q: 'К', W: 'В',
+};
 export function parsePairs(input: string): { pairs: string[]; parity: string; invalid: string } {
-  const normalized = input.normalize('NFC').toLocaleUpperCase('uk');
+  const normalized = Array.from(input.normalize('NFC').toLocaleUpperCase('uk'), ch => latinLetters[ch] ?? ch).join('');
   const letters = Array.from(normalized).filter(c => /[А-ЯІЇЄҐ]/u.test(c));
   const invalid = Array.from(normalized).filter(c => !/[А-ЯІЇЄҐ\s,–—-]/u.test(c)).join('');
   const result: string[] = [];
