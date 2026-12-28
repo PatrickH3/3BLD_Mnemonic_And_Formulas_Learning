@@ -9,6 +9,8 @@ try {
   assert.deepEqual(log.parsePairs('аб, ВГ-ДЕ ж'), { pairs: ['АБ','ВГ','ДЕ'], parity: 'Ж', invalid: '' });
   assert.deepEqual(log.parsePairs('АБВГДЕ'), log.parsePairs('АБ ВГ ДЕ'));
   assert.equal(log.parsePairs('АБ1').invalid, '1');
+  assert.deepEqual(log.parsePairs('D A F P K G'), { pairs: ['ДА','ФП','КГ'], parity: '', invalid: '' });
+  assert.deepEqual(log.parsePairs('DAFPKG'), log.parsePairs('ДА ФП КГ'));
   assert.equal(log.parsePairs('АБ'.repeat(40)).pairs.length, 40);
   const progress = model.emptyProgress();
   const pair = model.pairs[0];
