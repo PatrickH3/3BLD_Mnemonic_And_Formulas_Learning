@@ -32,6 +32,13 @@ export function parsePairs(input: string): { pairs: string[]; parity: string; in
   for (let i = 0; i + 1 < letters.length; i += 2) result.push(letters[i] + letters[i + 1]);
   return { pairs: result, parity: letters.length % 2 ? letters[letters.length - 1] : '', invalid };
 }
+export function validMnemonicWord(pair: string, word: string): boolean {
+  const chars = Array.from(word.trim().toLocaleUpperCase('uk'));
+  const first = chars.indexOf(pair[0]);
+  return word.trim().length >= 3 && word.trim().length <= 100 && first >= 0 &&
+    chars.findIndex((ch, index) => index > first && ch === pair[1]) >= 0;
+}
+
 export function pairRows(piece: Piece, input: string, progress: Progress, selections: Record<string, string>): PairRow[] {
   return parsePairs(input).pairs.map((pair, index) => {
     const key = piece + ':' + index;
@@ -41,9 +48,11 @@ export function pairRows(piece: Piece, input: string, progress: Progress, select
     const sorted = [...all].sort((a, b) =>
       Number(b.slot === favorite) - Number(a.slot === favorite) ||
       Number(b.kind === 'custom') - Number(a.kind === 'custom'));
-    const options = [...new Set(sorted.map(m => m.text))].slice(0, 4);
+    const base = [...new Set(sorted.map(m => m.text))].slice(0, 4);
+    const custom = progress.solveWords?.[piece + ':' + pair] ?? [];
     const saved = selections[key];
-    const selected = saved && (!found || options.includes(saved)) ? saved : options[0] ?? '';
+    const options = [...new Set([...base, ...custom, ...(!found && saved ? [saved] : [])])];
+    const selected = saved && options.includes(saved) ? saved : options[0] ?? '';
     return { key, pair, options, selected };
   });
 }
@@ -56,8 +65,7 @@ export function validateStoryWords(text: string, words: string[], rows: PairRow[
   const lower = text.toLocaleLowerCase('uk');
   for (let i = 0; i < words.length; i++) {
     const word = words[i].trim();
-    const allowed = [...rows[i].options, rows[i].selected, ...(!rows[i].options.length ? [rows[i].pair] : [])].filter(Boolean);
-    if (!word || !allowed.some(x => x.toLocaleLowerCase('uk') === word.toLocaleLowerCase('uk'))) return false;
+    if (!word || !rows[i].selected || word.toLocaleLowerCase('uk') !== rows[i].selected.toLocaleLowerCase('uk')) return false;
     const at = lower.indexOf(word.toLocaleLowerCase('uk'), pos);
     if (at < 0) return false;
     pos = at + word.length;
