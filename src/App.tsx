@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { letters, pairs, pairById, loadProgress, parseProgress, storageKey } from './model';
 import type { Attempt, Mnemonic, Progress } from './model';
 import Training from './Training';
@@ -57,7 +58,21 @@ export default function App() {
       attempts: [...(old.attempts ?? []), answer].slice(-2000),
     }));
   }
-  function exportBackup() {
+  async function exportBackup() {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+        const { Share } = await import('@capacitor/share');
+        const file = await Filesystem.writeFile({
+          path: 'ufr-3style-backup.json', data: JSON.stringify(progress, null, 2),
+          directory: Directory.Cache, encoding: Encoding.UTF8,
+        });
+        await Share.share({ title: 'Резервна копія UFR', url: file.uri, dialogTitle: 'Зберегти резервну копію' });
+      } catch {
+        setNotice('Експорт не завершено. Спробуйте ще раз.');
+      }
+      return;
+    }
     const blob = new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -98,7 +113,7 @@ export default function App() {
       <h2>Резервна копія</h2>
       <p>Збережіть улюблені мнемоніки й останню пару у файл JSON або відновіть їх із копії.</p>
       <div className="actions">
-        <button className="primary" onClick={exportBackup}>Експорт JSON</button>
+        <button className="primary" onClick={() => void exportBackup()}>Експорт JSON</button>
         <button className="outline" onClick={() => fileRef.current?.click()}>Імпорт JSON</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden
           onChange={event => void importBackup(event.target.files?.[0])} />
