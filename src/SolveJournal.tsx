@@ -1,14 +1,51 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Progress } from './model';
-import { deleteSolve, loadSolves, newSolve, pairRows, parsePairs, saveSolve, storyRows } from './solveLog';
+import { deleteSolve, loadSolves, newSolve, pairRows, parsePairs, saveSolve, storyRows, validMnemonicWord } from './solveLog';
 import type { PairRow, Piece, Scope, Solve, Story } from './solveLog';
 import { generateStories, storyImagePrompt } from './solveGemini';
 import { generateCloudflareImage } from './cloudflareImages';
 
-type Props = { progress: Progress; apiKey: string; cloudAccount: string; cloudToken: string; openSettings: () => void };
+type Props = { progress: Progress; apiKey: string; cloudAccount: string; cloudToken: string; openSettings: () => void;
+  onAddWord: (piece: Piece, pair: string, word: string) => void };
 const scopeLabels: Record<Scope, string> = { edges: 'Ребра', corners: 'Кути', all: 'Увесь скрамбл' };
 
-export default function SolveLog({ progress, apiKey, cloudAccount, cloudToken, openSettings }: Props) {
+function PairWordPicker({ row, custom, onChoose, onAdd }: {
+  row: PairRow; custom: string[]; onChoose: (word: string) => void; onAdd: (word: string) => void;
+}) {
+  const [word, setWord] = useState('');
+  const [error, setError] = useState('');
+  return <div className="solve-pair">
+    <strong>{row.pair}</strong>
+    <div className="solve-pair-words">
+      <div className="solve-options">{row.options.map(option =>
+        <button type="button" key={option} className={row.selected === option ? 'chip active' : 'chip'}
+          aria-pressed={row.selected === option} onClick={() => onChoose(option)}>
+          {option}{custom.includes(option) ? ' · власне' : ''}
+        </button>)}</div>
+      {!row.options.length && <p className="muted">Додайте слово для цієї пари.</p>}
+      <details className="prompt-editor">
+        <summary>＋ Власне слово</summary>
+        <label className="field-label">Мнемоніка для {row.pair}
+          <input value={word} maxLength={100} placeholder="Введіть слово"
+            onChange={e => { setWord(e.target.value); setError(''); }} />
+        </label>
+        <button type="button" className="outline" onClick={() => {
+          const value = word.trim();
+          if (!validMnemonicWord(row.pair, value)) { setError('Слово має містити обидві літери пари в цьому порядку.'); return; }
+          if (!row.options.some(w => w.toLocaleLowerCase('uk') === value.toLocaleLowerCase('uk')) && custom.length >= 50) {
+            setError('Для цієї пари вже збережено 50 власних слів.'); return;
+          }
+          const existing = row.options.find(w => w.toLocaleLowerCase('uk') === value.toLocaleLowerCase('uk'));
+          if (existing) onChoose(existing); else onAdd(value);
+          setWord(''); setError('');
+        }}>Додати й обрати</button>
+        {error && <p className="field-error">{error}</p>}
+      </details>
+    </div>
+  </div>;
+}
+
+export default function SolveLog({ progress, apiKey, cloudAccount, cloudToken, openSettings, onAddWord }: Props) {
   const [draft, setDraft] = useState<Solve>(newSolve);
   const [records, setRecords] = useState<Solve[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -85,6 +122,9 @@ export default function SolveLog({ progress, apiKey, cloudAccount, cloudToken, o
         scope === 'corners' ? 'Введіть хоча б одну повну пару кутів.' : 'Введіть хоча б одну пару ребер або кутів.', true);
       return;
     }
+    if (rows.some(row => !row.selected.trim())) {
+      notify('Оберіть або додайте мнемонічне слово для кожної пари.', true); return;
+    }
     if (!apiKey.trim()) { notify('Введіть ключ Gemini у налаштуваннях.', true); return; }
     if (rows.length > 500 || draft.stories.length > 27) { notify('Забагато пар або історій у записі.', true); return; }
     setBusy('stories'); notify('Gemini створює історії…');
@@ -118,14 +158,10 @@ export default function SolveLog({ progress, apiKey, cloudAccount, cloudToken, o
   }
   function renderPairs(piece: Piece, rows: PairRow[], parsed: ReturnType<typeof parsePairs>) {
     return <div className="solve-pairs">
-      {rows.map(row => <div className="solve-pair" key={row.key}>
-        <strong>{row.pair}</strong>
-        {row.options.length ? <div className="solve-options">{row.options.map(option =>
-          <button type="button" key={option} className={row.selected === option ? 'chip active' : 'chip'}
-            aria-pressed={row.selected === option} onClick={() => choose(row, option)}>{option}</button>)}</div>
-          : <input aria-label={'Слово для ' + row.pair} placeholder="Власне слово (необов’язково)" maxLength={100}
-              value={row.selected} onChange={e => choose(row, e.target.value)} />}
-      </div>)}
+      {rows.map(row => <PairWordPicker key={row.key + ':' + row.pair} row={row}
+        custom={progress.solveWords?.[piece + ':' + row.pair] ?? []}
+        onChoose={word => choose(row, word)}
+        onAdd={word => { onAddWord(piece, row.pair, word); choose(row, word); }} />)}
       {parsed.parity && <p className="parity">Непарна літера / parity · {parsed.parity}</p>}
       {parsed.invalid && <p className="field-error">Непідтримувані символи: {parsed.invalid}</p>}
       {!rows.length && !parsed.parity && <p className="muted">Введіть пари {piece === 'edges' ? 'ребер' : 'кутів'}.</p>}
