@@ -39,5 +39,17 @@ try {
   assert.equal((await gem.generateStories('test-key', 'edges', demo)).length, 2);
   globalThis.fetch = async () => ({ ok: false, status: 429 });
   await assert.rejects(() => gem.generateStories('test-key', 'edges', demo), /квоту/i);
+  globalThis.window = { setTimeout: fn => setTimeout(fn, 0), clearTimeout };
+  let attempts = 0;
+  const recovered = await gem.retryUnavailable(async () => ({ status: ++attempts < 3 ? 503 : 200, ok: attempts === 3 }));
+  assert.equal(recovered.status, 200);
+  assert.equal(attempts, 3);
+  attempts = 0;
+  const exhausted = await gem.retryUnavailable(async () => ({ status: (++attempts, 503), ok: false }));
+  assert.equal(exhausted.status, 503);
+  assert.equal(attempts, 3);
+  attempts = 0;
+  await gem.retryUnavailable(async () => ({ status: (++attempts, 429), ok: false }));
+  assert.equal(attempts, 1);
   console.log('Solve log tests passed.');
 } finally { await server.close(); }
