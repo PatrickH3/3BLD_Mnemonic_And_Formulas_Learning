@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { letters, pairs, pairById, loadProgress, parseProgress, storageKey } from './model';
 import type { Attempt, Mnemonic, Progress } from './model';
 import Training from './Training';
+import MnemonicImage from './MnemonicImage';
 import { schedule } from './studyLogic';
 
 function Highlight({ mnemonic }: { mnemonic: Mnemonic }) {
@@ -127,7 +128,7 @@ export default function App() {
         <p className="formula">{selected.formula}</p>
         <div className="cards">
           {selected.mnemonics.map(m => <article className="mnemonic" key={m.slot}>
-            <div className="placeholder" aria-hidden="true">{m.slot}</div>
+            <MnemonicImage mnemonic={m} />
             <div className="card-body">
               <p className="kind">{m.kind === 'character' ? 'Персонаж' : 'Слово'}</p>
               <h3><Highlight mnemonic={m} /></h3>
