@@ -319,7 +319,7 @@ export default function App() {
               </button>
               {!hasBundledImage(m) && <details className="prompt-editor">
                 <summary>Промпт для генерації</summary>
-                <label className="field-label">Повний опис, який отримає модель
+                <label className="field-label">Повний опис для моделі
                   <textarea rows={9} maxLength={2048}
                     value={promptDrafts[imageKey(selected.id, m.slot)] ?? imagePrompt(m.text)}
                     onChange={e => {
@@ -327,6 +327,7 @@ export default function App() {
                       setPromptDrafts(old => ({ ...old, [key]: e.target.value }));
                     }} />
                 </label>
+                {provider === 'cloudflare' && <p className="muted">Українське слово автоматично перекладається англійською перед генерацією.</p>}
                 <button className="text-button" onClick={() => {
                   const key = imageKey(selected.id, m.slot);
                   setPromptDrafts(old => { const next = { ...old }; delete next[key]; return next; });
