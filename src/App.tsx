@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import SolveLog from './SolveJournal';
 import { loadSolves, parseSolves, replaceSolves } from './solveLog';
+import type { Piece } from './solveLog';
 import { Capacitor } from '@capacitor/core';
 import { allMnemonics, customMnemonic, letters, pairs, pairById, loadProgress, parseProgress, resetProgress, storageKey } from './model';
 import type { Attempt, Mnemonic, Pair, Progress } from './model';
@@ -75,6 +76,15 @@ export default function App() {
     void imageKeys().then(keys => { if (!cancelled) setGeneratedKeys(new Set(keys)); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
+
+  function addSolveWord(piece: Piece, pair: string, word: string) {
+    const key = piece + ':' + pair;
+    setProgress(old => {
+      const words = old.solveWords?.[key] ?? [];
+      if (words.some(w => w.toLocaleLowerCase('uk') === word.toLocaleLowerCase('uk'))) return old;
+      return { ...old, solveWords: { ...old.solveWords, [key]: [...words, word].slice(0, 50) } };
+    });
+  }
 
   function chooseLetter(value: string) {
     const first = pairs.find(pair => pair.l1 === value);
@@ -225,7 +235,7 @@ export default function App() {
     </header>
     {notice && <p className="notice" role="status">{notice}</p>}
     <div hidden={screen !== 'solves'}><SolveLog key={trainingVersion} progress={progress} apiKey={apiKey}
-      cloudAccount={cloudAccount} cloudToken={cloudToken} openSettings={() => { setScreen('settings'); setNotice(''); }} /></div>
+      cloudAccount={cloudAccount} cloudToken={cloudToken} onAddWord={addSolveWord} openSettings={() => { setScreen('settings'); setNotice(''); }} /></div>
     <div hidden={screen !== 'training'}><Training key={trainingVersion} progress={progress} onRecord={recordAnswer} generatedKeys={generatedKeys}
       active={screen === 'training'} resetEvent={resetEvent} /></div>
     {screen === 'settings' ? <section className="panel settings">
