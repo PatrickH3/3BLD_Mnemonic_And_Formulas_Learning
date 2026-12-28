@@ -28,7 +28,11 @@ export type Progress = {
   version: 1;
   favorites: Record<string, number>;
   lastPairId: number | null;
+  reviews?: Record<string, Review>;
+  attempts?: Attempt[];
 };
+export type Review = { interval: number; ease: number; reps: number; due: number };
+export type Attempt = { pairId: number; correct: boolean; ms: number; at: number; mode: 'blitz' | 'review' | 'reverse' };
 export const emptyProgress = (): Progress => ({ version: 1, favorites: {}, lastPairId: null });
 export const storageKey = 'ufr-3style-progress-v1';
 export function parseProgress(value: unknown): Progress {
@@ -48,7 +52,27 @@ export function parseProgress(value: unknown): Progress {
   if (obj.lastPairId !== null && (typeof obj.lastPairId !== 'number' || !pairById.has(obj.lastPairId))) {
     throw new Error('Некоректна остання пара.');
   }
-  return { version: 1, favorites, lastPairId: obj.lastPairId as number | null };
+  const reviews: Record<string, Review> = {};
+  if (obj.reviews !== undefined) {
+    if (!obj.reviews || typeof obj.reviews !== 'object' || Array.isArray(obj.reviews)) throw new Error('Некоректні повторення.');
+    for (const [id, value] of Object.entries(obj.reviews)) {
+      const r = value as Partial<Review> | null;
+      if (!pairById.has(Number(id)) || String(Number(id)) !== id || !r ||
+        !Number.isInteger(r.interval) || r.interval! < 0 || !Number.isFinite(r.ease) || r.ease! < 1.3 ||
+        !Number.isInteger(r.reps) || r.reps! < 0 || !Number.isFinite(r.due) || r.due! < 0) throw new Error('Некоректний запис повторення.');
+      reviews[id] = { interval: r.interval!, ease: r.ease!, reps: r.reps!, due: r.due! };
+    }
+  }
+  const attempts: Attempt[] = [];
+  if (obj.attempts !== undefined) {
+    if (!Array.isArray(obj.attempts)) throw new Error('Некоректна статистика.');
+    for (const a of obj.attempts) {
+      if (!a || !pairById.has(a.pairId) || typeof a.correct !== 'boolean' || !Number.isFinite(a.ms) || a.ms < 0 ||
+        !Number.isFinite(a.at) || a.at < 0 || !['blitz', 'review', 'reverse'].includes(a.mode)) throw new Error('Некоректна відповідь.');
+      attempts.push({ pairId: a.pairId, correct: a.correct, ms: a.ms, at: a.at, mode: a.mode });
+    }
+  }
+  return { version: 1, favorites, lastPairId: obj.lastPairId as number | null, reviews, attempts: attempts.slice(-2000) };
 }
 export function loadProgress(): Progress {
   try {
