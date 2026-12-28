@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { letters, pairs, pairById, loadProgress, parseProgress, storageKey } from './model';
 import type { Attempt, Mnemonic, Progress } from './model';
 import Training from './Training';
-import { schedule } from './training';
+import { schedule } from './studyLogic';
 
 function Highlight({ mnemonic }: { mnemonic: Mnemonic }) {
   return <>{Array.from(mnemonic.text).map((char, index) =>
