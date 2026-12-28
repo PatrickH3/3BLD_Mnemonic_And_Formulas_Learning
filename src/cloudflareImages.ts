@@ -27,12 +27,13 @@ function imageFromBytes(bytes: Uint8Array, mime: string): string {
   return 'data:' + mime + ';base64,' + btoa(binary);
 }
 
-export async function generateCloudflareImage(account: string, token: string, word: string): Promise<string> {
+export async function generateCloudflareImage(account: string, token: string, word: string, prompt = imagePrompt(word)): Promise<string> {
   if (!/^[a-f0-9]{32}$/i.test(account.trim()) || !token.trim())
     throw new Error('Введіть Cloudflare Account ID і API token у налаштуваннях.');
   const url = 'https://api.cloudflare.com/client/v4/accounts/' + account.trim() + '/ai/run/' + cloudflareModel;
   const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token.trim() };
-  const data = { prompt: imagePrompt(word), steps: 4 };
+  if (!prompt.trim() || prompt.length > 2048) throw new Error('Промпт має містити від 1 до 2048 символів.');
+  const data = { prompt, steps: 4 };
   let image: string;
   try {
     if (Capacitor.isNativePlatform()) {
