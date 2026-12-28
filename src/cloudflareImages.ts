@@ -27,13 +27,54 @@ function imageFromBytes(bytes: Uint8Array, mime: string): string {
   return 'data:' + mime + ';base64,' + btoa(binary);
 }
 
+export function translatedText(value: unknown): string {
+  if (!value || typeof value !== 'object') throw new Error('Cloudflare не повернув переклад.');
+  const body = value as { success?: boolean; result?: { translated_text?: string }; translated_text?: string };
+  const text = body.result?.translated_text ?? body.translated_text;
+  if (body.success === false || typeof text !== 'string' || !text.trim() || text.length > 500)
+    throw new Error('Cloudflare не повернув переклад. Вкажіть англійський опис у промпті.');
+  return text.trim();
+}
+
+export async function translateMnemonic(account: string, token: string, word: string): Promise<string> {
+  if (!/[А-Яа-яІіЇїЄєҐґ]/.test(word)) return word;
+  const url = 'https://api.cloudflare.com/client/v4/accounts/' + account.trim() + '/ai/run/@cf/meta/m2m100-1.2b';
+  const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token.trim() };
+  const data = { text: word, source_lang: 'uk', target_lang: 'en' };
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const response = await CapacitorHttp.request({
+        url, method: 'POST', headers, data, responseType: 'json',
+        connectTimeout: 30000, readTimeout: 120000,
+      });
+      if (response.status < 200 || response.status >= 300) throw cloudflareError(response.status);
+      return translatedText(response.data);
+    }
+    const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(data) });
+    if (!response.ok) throw cloudflareError(response.status);
+    return translatedText(await response.json());
+  } catch (error) {
+    if (error instanceof TypeError) throw new Error('Не вдалося з’єднатися з Cloudflare для перекладу.');
+    throw error;
+  }
+}
+
+export function replaceMnemonicWithTranslation(prompt: string, word: string, translation: string): string {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return word ? prompt.replace(new RegExp(escaped, 'giu'), () => translation) : prompt;
+}
+
 export async function generateCloudflareImage(account: string, token: string, word: string, prompt = imagePrompt(word)): Promise<string> {
   if (!/^[a-f0-9]{32}$/i.test(account.trim()) || !token.trim())
     throw new Error('Введіть Cloudflare Account ID і API token у налаштуваннях.');
   const url = 'https://api.cloudflare.com/client/v4/accounts/' + account.trim() + '/ai/run/' + cloudflareModel;
   const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token.trim() };
   if (!prompt.trim() || prompt.length > 2048) throw new Error('Промпт має містити від 1 до 2048 символів.');
-  const data = { prompt, steps: 4 };
+  const translated = prompt.toLocaleLowerCase('uk').includes(word.trim().toLocaleLowerCase('uk'))
+    ? await translateMnemonic(account, token, word.trim()) : word;
+  const englishPrompt = replaceMnemonicWithTranslation(prompt, word.trim(), translated);
+  if (englishPrompt.length > 2048) throw new Error('Промпт після перекладу перевищує 2048 символів.');
+  const data = { prompt: englishPrompt, steps: 4 };
   let image: string;
   try {
     if (Capacitor.isNativePlatform()) {
