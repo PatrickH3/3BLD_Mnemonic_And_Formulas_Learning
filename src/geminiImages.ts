@@ -2,8 +2,8 @@ export const imageModels = ['gemini-nano-banana-3', 'gemini-3.1-flash-image'] as
 export type ImageModel = typeof imageModels[number];
 
 export function imagePrompt(word: string): string {
-  return `Create one square illustration for a Ukrainian memory-training flashcard. Subject: ${word}.
-Clean modern stylized 2D icon illustration, crisp dark outlines, gentle soft shading, balanced vivid colors. Center one recognizable subject with generous padding on a uniform off-white #F8F9FA background. Match a cohesive educational icon collection. No text, letters, numbers, labels, logos, signatures, or watermarks.`;
+  return `Create a square 1:1 illustration for one Ukrainian memory-training flashcard. Subject (Ukrainian): "${word}".
+Depict the recognizable meaning of the subject as a single centered object or character. Clean stylized modern vector icon illustration, flat-to-soft 2D icon art, crisp dark outlines, soft subtle shading, vibrant balanced colors, cohesive educational icon style. Uniform solid very light off-white background #F8F9FA, generous empty padding around the subject, high readability at small mobile size. No gradients in the background, no noise, no complex scene, no border. NO TEXT, no letters, numbers, labels, logos, signatures or watermarks.`;
 }
 
 export function extractImage(response: unknown): string {
