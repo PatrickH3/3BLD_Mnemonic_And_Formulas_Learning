@@ -31,6 +31,7 @@ export type Progress = {
   reviews?: Record<string, Review>;
   attempts?: Attempt[];
   custom?: Record<string, Mnemonic[]>;
+  solveWords?: Record<string, string[]>;
 };
 export type Review = { interval: number; ease: number; reps: number; due: number };
 export type Attempt = { pairId: number; correct: boolean; ms: number; at: number; mode: 'blitz' | 'review' | 'reverse' };
@@ -108,7 +109,17 @@ export function parseProgress(value: unknown): Progress {
       attempts.push({ pairId: a.pairId, correct: a.correct, ms: a.ms, at: a.at, mode: a.mode });
     }
   }
-  return { version: 1, favorites, lastPairId: obj.lastPairId as number | null, reviews, attempts: attempts.slice(-2000), custom };
+  const solveWords: Record<string, string[]> = {};
+  if (obj.solveWords !== undefined) {
+    if (!obj.solveWords || typeof obj.solveWords !== 'object' || Array.isArray(obj.solveWords)) throw new Error('Некоректні слова скрамблів.');
+    for (const [key, value] of Object.entries(obj.solveWords)) {
+      if (!/^(edges|corners):[А-ЯІЇЄҐ]{2}$/u.test(key) || !Array.isArray(value) || value.length > 50 ||
+        !value.every(w => typeof w === 'string' && w.trim().length > 0 && w.length <= 100))
+        throw new Error('Некоректне слово скрамблу.');
+      solveWords[key] = value.map(w => w.trim());
+    }
+  }
+  return { version: 1, favorites, lastPairId: obj.lastPairId as number | null, reviews, attempts: attempts.slice(-2000), custom, solveWords };
 }
 export function loadProgress(): Progress {
   try {
