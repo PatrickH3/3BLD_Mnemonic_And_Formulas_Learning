@@ -57,6 +57,7 @@ export default function App() {
   const [generatedKeys, setGeneratedKeys] = useState<Set<string>>(new Set());
   const [generating, setGenerating] = useState<string | null>(null);
   const [imageMessage, setImageMessage] = useState('');
+  const [imageFeedback, setImageFeedback] = useState<{ key: string; message: string; error: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const visiblePairs = pairs.filter(pair => pair.l1 === letter);
   const selected = visiblePairs.find(pair => pair.id === selectedId) ?? visiblePairs[0];
@@ -113,14 +114,14 @@ export default function App() {
     if (!apiKey.trim()) { setScreen('settings'); setNotice('Введіть ключ Gemini для цього запуску.'); return; }
     const key = imageKey(pairId, mnemonic.slot);
     setGenerating(key);
-    setImageMessage('Генерація може тривати до кількох хвилин.');
+    setImageFeedback({ key, message: 'Генерація може тривати до кількох хвилин.', error: false });
     try {
       const data = await generateImage(apiKey, imageModel, mnemonic.text);
       await saveImage(key, data);
       setGeneratedKeys(old => new Set([...old, key]));
-      setImageMessage('Картинку збережено на цьому пристрої.');
+      setImageFeedback({ key, message: 'Картинку збережено на цьому пристрої.', error: false });
     } catch (error) {
-      setImageMessage(error instanceof Error ? error.message : 'Не вдалося створити картинку.');
+      setImageFeedback({ key, message: error instanceof Error ? error.message : 'Не вдалося створити картинку.', error: true });
     } finally { setGenerating(null); }
   }
   async function removeImage(pairId: number, slot: number) {
@@ -289,6 +290,8 @@ export default function App() {
                 <button className="text-button" disabled={!!generating} onClick={() => void makeImage(selected.id, m)}>
                   {generating === imageKey(selected.id, m.slot) ? 'Генерується…' : '✧ Згенерувати картинку'}
                 </button>}
+              {imageFeedback?.key === imageKey(selected.id, m.slot) &&
+                <p className={imageFeedback.error ? 'field-error' : 'muted'} role={imageFeedback.error ? 'alert' : 'status'}>{imageFeedback.message}</p>}
               {generatedKeys.has(imageKey(selected.id, m.slot)) &&
                 <button className="text-button" onClick={() => void removeImage(selected.id, m.slot)}>Видалити картинку</button>}
               {m.kind === 'custom' && <button className="text-button" disabled={!!generating} onClick={() => void removeCustom(m.slot)}>Видалити слово</button>}
