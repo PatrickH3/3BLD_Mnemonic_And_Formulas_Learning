@@ -107,3 +107,9 @@ input, select { min-width: 0; border: 1px solid #40536b; border-radius: 10px; ba
   .rating { font-size: .8rem; }
 }
 
+
+.prompt-editor { display: grid; gap: 8px; min-width: 0; }
+.prompt-editor summary { cursor: pointer; color: var(--accent); font-size: .85rem; }
+.prompt-editor .field-label { margin-top: 8px; }
+.prompt-editor textarea { width: 100%; min-width: 0; resize: vertical; border: 1px solid #40536b; border-radius: 10px; background: #111b28; color: #edf3fa; padding: 9px; font: inherit; font-size: .85rem; line-height: 1.45; }
+.prompt-editor .text-button { text-align: left; }
