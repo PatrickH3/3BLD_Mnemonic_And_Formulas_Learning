@@ -30,21 +30,57 @@ export type Progress = {
   lastPairId: number | null;
   reviews?: Record<string, Review>;
   attempts?: Attempt[];
+  custom?: Record<string, Mnemonic[]>;
 };
 export type Review = { interval: number; ease: number; reps: number; due: number };
 export type Attempt = { pairId: number; correct: boolean; ms: number; at: number; mode: 'blitz' | 'review' | 'reverse' };
 export const emptyProgress = (): Progress => ({ version: 1, favorites: {}, lastPairId: null });
 export const storageKey = 'ufr-3style-progress-v1';
+export function customMnemonic(pair: Pair, text: string, slot: number): Mnemonic {
+  const clean = text.trim().normalize('NFC');
+  if (!clean || clean.length > 80 || !Number.isInteger(slot) || slot < 5) throw new Error('Введіть слово до 80 символів.');
+  const chars = Array.from(clean);
+  const first = chars.findIndex(c => c.toLocaleUpperCase('uk') === pair.l1);
+  const second = chars.findIndex((c, i) => i > first && c.toLocaleUpperCase('uk') === pair.l2);
+  if (first < 0 || second < 0) throw new Error(`Слово має містити «${pair.l1}» і потім «${pair.l2}».`);
+  return { slot, kind: 'custom', text: clean, highlightIndices: [first, second], image: '' };
+}
+export function allMnemonics(pair: Pair, progress: Progress): Mnemonic[] {
+  return [...pair.mnemonics, ...(progress.custom?.[pair.id] ?? [])];
+}
+export function resetProgress(progress: Progress, scope: string): Progress {
+  const keep = (id: number) => scope !== 'all' && pairById.get(id)?.l1 !== scope;
+  return {
+    ...progress,
+    reviews: Object.fromEntries(Object.entries(progress.reviews ?? {}).filter(([id]) => keep(Number(id)))),
+    attempts: (progress.attempts ?? []).filter(a => keep(a.pairId)),
+  };
+}
 export function parseProgress(value: unknown): Progress {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Некоректний файл прогресу.');
   const obj = value as Record<string, unknown>;
   if (obj.version !== 1 || !obj.favorites || typeof obj.favorites !== 'object' || Array.isArray(obj.favorites)) {
     throw new Error('Непідтримуваний формат резервної копії.');
   }
+  const custom: Record<string, Mnemonic[]> = {};
+  if (obj.custom !== undefined) {
+    if (!obj.custom || typeof obj.custom !== 'object' || Array.isArray(obj.custom)) throw new Error('Некоректні власні мнемоніки.');
+    for (const [id, list] of Object.entries(obj.custom)) {
+      const pair = pairById.get(Number(id));
+      if (!pair || String(pair.id) !== id || !Array.isArray(list)) throw new Error('Некоректна власна мнемоніка.');
+      const slots = new Set<number>();
+      custom[id] = list.map(item => {
+        if (!item || typeof item.text !== 'string' || slots.has(item.slot)) throw new Error('Некоректна власна мнемоніка.');
+        const m = customMnemonic(pair, item.text, item.slot);
+        slots.add(m.slot);
+        return m;
+      });
+    }
+  }
   const favorites: Record<string, number> = {};
   for (const [id, slot] of Object.entries(obj.favorites)) {
     const pair = pairById.get(Number(id));
-    if (!pair || String(pair.id) !== id || typeof slot !== 'number' || !pair.mnemonics.some(m => m.slot === slot)) {
+    if (!pair || String(pair.id) !== id || typeof slot !== 'number' || ![...pair.mnemonics, ...(custom[id] ?? [])].some(m => m.slot === slot)) {
       throw new Error('Резервна копія містить невідому пару або слот.');
     }
     favorites[id] = slot;
@@ -72,7 +108,7 @@ export function parseProgress(value: unknown): Progress {
       attempts.push({ pairId: a.pairId, correct: a.correct, ms: a.ms, at: a.at, mode: a.mode });
     }
   }
-  return { version: 1, favorites, lastPairId: obj.lastPairId as number | null, reviews, attempts: attempts.slice(-2000) };
+  return { version: 1, favorites, lastPairId: obj.lastPairId as number | null, reviews, attempts: attempts.slice(-2000), custom };
 }
 export function loadProgress(): Progress {
   try {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { letters, pairs, pairById, loadProgress, parseProgress, storageKey } from './model';
-import type { Attempt, Mnemonic, Progress } from './model';
+import { allMnemonics, customMnemonic, letters, pairs, pairById, loadProgress, parseProgress, resetProgress, storageKey } from './model';
+import type { Attempt, Mnemonic, Pair, Progress } from './model';
 import Training from './Training';
 import MnemonicImage from './MnemonicImage';
 import { schedule } from './studyLogic';
@@ -14,6 +14,29 @@ function Highlight({ mnemonic }: { mnemonic: Mnemonic }) {
   )}</>;
 }
 
+function AddMnemonic({ pair, options, onAdd }: { pair: Pair; options: Mnemonic[]; onAdd: (m: Mnemonic) => void }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  return <form className="add-mnemonic" onSubmit={event => {
+    event.preventDefault();
+    try {
+      if (options.some(m => m.text.toLocaleLowerCase('uk') === text.trim().toLocaleLowerCase('uk'))) throw new Error('Ця мнемоніка вже є в парі.');
+      const slot = Math.max(4, ...options.map(m => m.slot)) + 1;
+      onAdd(customMnemonic(pair, text, slot));
+      setText('');
+      setError('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Не вдалося додати слово.'); }
+  }}>
+    <label className="field-label">Власна мнемоніка
+      <input value={text} onChange={e => setText(e.target.value)} maxLength={80}
+        placeholder={`Слово для «${pair.pair}»`} required />
+    </label>
+    <button className="primary" type="submit">＋ Додати</button>
+    {error && <p className="field-error" role="alert">{error}</p>}
+    <p className="muted">Літери «{pair.l1}» і «{pair.l2}» мають бути у слові в цьому порядку.</p>
+  </form>;
+}
+
 export default function App() {
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [letter, setLetter] = useState(() => {
@@ -23,6 +46,9 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<number | null>(progress.lastPairId);
   const [screen, setScreen] = useState<'learn' | 'training' | 'settings'>('learn');
   const [notice, setNotice] = useState('');
+  const [resetScope, setResetScope] = useState('all');
+  const [trainingVersion, setTrainingVersion] = useState(0);
+  const [resetEvent, setResetEvent] = useState<{ scope: string; serial: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const visiblePairs = pairs.filter(pair => pair.l1 === letter);
   const selected = visiblePairs.find(pair => pair.id === selectedId) ?? visiblePairs[0];
@@ -50,6 +76,25 @@ export default function App() {
       else favorites[selected.id] = slot;
       return { ...old, favorites, lastPairId: selected.id };
     });
+  }
+  function addCustom(m: Mnemonic) {
+    if (!selected) return;
+    setProgress(old => ({ ...old, custom: { ...old.custom, [selected.id]: [...(old.custom?.[selected.id] ?? []), m] } }));
+  }
+  function removeCustom(slot: number) {
+    if (!selected || !window.confirm('Видалити цю власну мнемоніку?')) return;
+    setProgress(old => {
+      const favorites = { ...old.favorites };
+      if (favorites[selected.id] === slot) delete favorites[selected.id];
+      return { ...old, favorites, custom: { ...old.custom, [selected.id]: (old.custom?.[selected.id] ?? []).filter(m => m.slot !== slot) } };
+    });
+  }
+  function resetReviews() {
+    const scope = resetScope === 'all' ? 'усіх карток' : `літери «${resetScope}»`;
+    if (!window.confirm(`Скинути повторення та статистику для ${scope}? Улюблені й власні мнемоніки залишаться.`)) return;
+    setProgress(old => resetProgress(old, resetScope));
+    setResetEvent(old => ({ scope: resetScope, serial: (old?.serial ?? 0) + 1 }));
+    setNotice('Прогрес повторень скинуто.');
   }
   function recordAnswer(answer: Attempt, quality: number) {
     setProgress(old => ({
@@ -88,6 +133,8 @@ export default function App() {
       const imported = parseProgress(JSON.parse(await file.text()));
       if (!window.confirm('Замінити поточний прогрес даними з резервної копії?')) return;
       setProgress(imported);
+      setResetEvent(null);
+      setTrainingVersion(v => v + 1);
       const pair = imported.lastPairId === null ? undefined : pairById.get(imported.lastPairId);
       setLetter(pair?.l1 ?? letters[0].letter);
       setSelectedId(imported.lastPairId);
@@ -102,23 +149,43 @@ export default function App() {
   return <main className="shell">
     <header className="topbar">
       <div><p className="eyebrow">КУБИК РУБІКА · 3×3</p><h1>UFR 3-Style</h1></div>
-      <nav className="actions" aria-label="Розділи">
-        {([{ id: 'learn', label: 'Навчання' }, { id: 'training', label: 'Практика' }, { id: 'settings', label: 'Налаштування' }] as const).map(item =>
-          <button key={item.id} className={screen === item.id ? 'chip active' : 'outline'}
+      <nav className="main-nav" aria-label="Розділи">
+        {([{ id: 'learn', label: 'Навчання' }, { id: 'training', label: 'Практика' }] as const).map(item =>
+          <button key={item.id} className={screen === item.id ? 'nav-item active' : 'nav-item'}
             aria-current={screen === item.id ? 'page' : undefined} onClick={() => { setScreen(item.id); setNotice(''); }}>{item.label}</button>)}
+        <button className={screen === 'settings' ? 'gear active' : 'gear'} aria-label="Налаштування"
+          title="Налаштування" onClick={() => { setScreen('settings'); setNotice(''); }}>
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
+            <path d="m9.8 3-.5 2.2-1.7 1-2.2-.7-2.1 3.6 1.7 1.5v2l-1.7 1.5 2.1 3.6 2.2-.7 1.7 1 .5 2.2h4.4l.5-2.2 1.7-1 2.2.7 2.1-3.6-1.7-1.5v-2l1.7-1.5-2.1-3.6-2.2.7-1.7-1-.5-2.2Z" />
+          </svg>
+        </button>
       </nav>
     </header>
     {notice && <p className="notice" role="status">{notice}</p>}
-    {screen === 'training' ? <Training progress={progress} onRecord={recordAnswer} /> : screen === 'settings' ? <section className="panel settings">
+    <div hidden={screen !== 'training'}><Training key={trainingVersion} progress={progress} onRecord={recordAnswer}
+      active={screen === 'training'} resetEvent={resetEvent} /></div>
+    {screen === 'settings' ? <section className="panel settings">
       <h2>Резервна копія</h2>
-      <p>Збережіть улюблені мнемоніки й останню пару у файл JSON або відновіть їх із копії.</p>
+      <p>Збережіть власні мнемоніки, улюблені та прогрес повторень у файл JSON.</p>
       <div className="actions">
         <button className="primary" onClick={() => void exportBackup()}>Експорт JSON</button>
         <button className="outline" onClick={() => fileRef.current?.click()}>Імпорт JSON</button>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden
           onChange={event => void importBackup(event.target.files?.[0])} />
       </div>
-    </section> : <>
+      <div className="reset-panel">
+        <h2>Скинути повторення</h2>
+        <label className="field-label">Розділ
+          <select value={resetScope} onChange={e => setResetScope(e.target.value)}>
+            <option value="all">Усі літери</option>{letters.map(l => <option key={l.letter} value={l.letter}>Літера {l.letter}</option>)}
+          </select>
+        </label>
+        <p>Видаляє розклад і статистику вибраних карток. Улюблені та власні слова залишаються.</p>
+        <button className="outline danger" onClick={resetReviews}>Скинути прогрес</button>
+      </div>
+      <button className="text-button" onClick={() => setScreen('learn')}>← До навчання</button>
+    </section> : screen === 'learn' ? <>
       <section className="panel">
         <p className="eyebrow">01 · ВИБІР</p>
         <h2>Перша літера</h2>
@@ -142,19 +209,21 @@ export default function App() {
         <div className="detail-heading"><h2>{selected.pair}</h2><span className="badge">{selected.algType === 'algorithm' ? 'Алгоритм' : 'Комутатор'}</span></div>
         <p className="formula">{selected.formula}</p>
         <div className="cards">
-          {selected.mnemonics.map(m => <article className="mnemonic" key={m.slot}>
+          {allMnemonics(selected, progress).map(m => <article className="mnemonic" key={m.slot}>
             <MnemonicImage mnemonic={m} />
             <div className="card-body">
-              <p className="kind">{m.kind === 'character' ? 'Персонаж' : 'Слово'}</p>
+              <p className="kind">{m.kind === 'custom' ? 'Власна' : m.kind === 'character' ? 'Персонаж' : 'Слово'}</p>
               <h3><Highlight mnemonic={m} /></h3>
               {m.description && <p className="description">{m.description}</p>}
               <button className="favorite" aria-pressed={progress.favorites[selected.id] === m.slot}
                 onClick={() => favorite(m.slot)}>
                 {progress.favorites[selected.id] === m.slot ? '★ Улюблена' : '☆ Обрати'}
               </button>
+              {m.kind === 'custom' && <button className="text-button" onClick={() => removeCustom(m.slot)}>Видалити</button>}
             </div>
           </article>)}
         </div>
+        <AddMnemonic key={selected.id} pair={selected} options={allMnemonics(selected, progress)} onAdd={addCustom} />
         <div className="actions navigation">
           <button className="outline" disabled={visiblePairs.indexOf(selected) <= 0}
             onClick={() => choosePair(visiblePairs[visiblePairs.indexOf(selected) - 1].id)}>← Попередня</button>
@@ -162,7 +231,7 @@ export default function App() {
             onClick={() => choosePair(visiblePairs[visiblePairs.indexOf(selected) + 1].id)}>Наступна →</button>
         </div>
       </section>}
-    </>}
+    </> : null}
   </main>;
 }
 

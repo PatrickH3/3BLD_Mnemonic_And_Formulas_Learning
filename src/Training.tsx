@@ -1,73 +1,109 @@
-import { useEffect, useRef, useState } from 'react';
-import { pairById } from './model';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { letters, pairById } from './model';
 import type { Attempt, Pair, Progress } from './model';
-import { chosenMnemonic, duePairs, makeChoices, nextPair, shuffle } from './studyLogic';
+import { chosenMnemonic, duePairs, makeChoices, nextPair, scopedPairs, shuffle } from './studyLogic';
+import type { Scope } from './studyLogic';
+import MnemonicImage from './MnemonicImage';
 
 type Mode = 'blitz' | 'review' | 'reverse';
 type RecordAnswer = (answer: Attempt, quality: number) => void;
+type SessionSpec = { mode: Mode; scope: Scope; generation: number };
 
-function Session({ mode, progress, onRecord }: { mode: Mode; progress: Progress; onRecord: RecordAnswer }) {
+function Session({ mode, scope, progress, onRecord, active }: {
+  mode: Mode; scope: Scope; progress: Progress; onRecord: RecordAnswer; active: boolean;
+}) {
+  const pool = useMemo(() => scopedPairs(scope), [scope]);
   const [started, setStarted] = useState(mode !== 'blitz');
-  const [pair, setPair] = useState<Pair | undefined>(() => nextPair(progress, mode === 'review'));
-  const [choices, setChoices] = useState<Pair[]>(() => pair ? makeChoices(pair, progress) : []);
+  const [pair, setPair] = useState<Pair | undefined>(() => nextPair(progress, mode === 'review', undefined, pool));
+  const [choices, setChoices] = useState<Pair[]>(() => pair ? makeChoices(pair, progress, pool) : []);
   const [revealed, setRevealed] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [remaining, setRemaining] = useState(30);
   const [finished, setFinished] = useState(false);
   const [score, setScore] = useState({ correct: 0, total: 0 });
-  const startedAt = useRef(performance.now());
+  const elapsed = useRef(0);
+  const activeSince = useRef<number | null>(null);
+  const remainingMs = useRef(30_000);
   const deadline = useRef(0);
   const seen = useRef(new Set<number>());
 
   useEffect(() => {
-    if (mode !== 'blitz' || !started || finished) return;
-    const tick = window.setInterval(() => {
+    if (!active) return;
+    activeSince.current = performance.now();
+    return () => {
+      if (activeSince.current !== null) elapsed.current += performance.now() - activeSince.current;
+      activeSince.current = null;
+    };
+  }, [active]);
+
+  useEffect(() => {
+    if (mode !== 'blitz' || !started || finished || !active) return;
+    deadline.current = Date.now() + remainingMs.current;
+    const tick = () => {
       const left = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
       setRemaining(left);
       if (!left) setFinished(true);
-    }, 100);
-    return () => window.clearInterval(tick);
-  }, [mode, started, finished]);
+    };
+    const timer = window.setInterval(tick, 100);
+    return () => {
+      window.clearInterval(timer);
+      remainingMs.current = Math.max(0, deadline.current - Date.now());
+    };
+  }, [mode, started, finished, active]);
 
   function advance() {
     if (pair) seen.current.add(pair.id);
+    const available = pool.filter(p => !seen.current.has(p.id));
     const next = mode === 'review'
-      ? shuffle(duePairs(progress, Date.now()).filter(p => !seen.current.has(p.id)))[0]
-      : nextPair(progress, false, pair?.id);
+      ? shuffle(duePairs(progress, Date.now(), available))[0]
+      : nextPair(progress, false, pair?.id, pool);
     if (!next) { setFinished(true); return; }
     setPair(next);
-    setChoices(makeChoices(next, progress));
+    setChoices(makeChoices(next, progress, pool));
     setRevealed(false);
     setFeedback('');
-    startedAt.current = performance.now();
+    elapsed.current = 0;
+    activeSince.current = active ? performance.now() : null;
   }
   function answer(correct: boolean, quality: number) {
-    if (!pair || feedback || (mode === 'blitz' && Date.now() >= deadline.current)) return;
-    const ms = Math.max(0, Math.round(performance.now() - startedAt.current));
+    if (!pair || feedback || !active || (mode === 'blitz' && Date.now() >= deadline.current)) return;
+    const ms = Math.max(0, Math.round(elapsed.current + (activeSince.current === null ? 0 : performance.now() - activeSince.current)));
     onRecord({ pairId: pair.id, correct, ms, at: Date.now(), mode }, quality);
     setScore(old => ({ correct: old.correct + Number(correct), total: old.total + 1 }));
-    setFeedback(correct ? 'Правильно!' : 'Спробуйте запам’ятати правильну відповідь.');
+    setFeedback(correct ? 'Правильно!' : 'Повторіть правильну відповідь.');
   }
-  if (!started) return <div className="training-content">
-    <p>За 30 секунд обирайте мнемоніку для показаної пари.</p>
-    <button className="primary" onClick={() => { deadline.current = Date.now() + 30_000; startedAt.current = performance.now(); setStarted(true); }}>Почати бліц</button>
+  if (!started) return <div className="study-card">
+    <p className="eyebrow">БЛІЦ · 30 СЕКУНД</p>
+    <h3>Готові до бліцу?</h3>
+    <p className="muted">Обирайте мнемоніку для показаної пари.</p>
+    <button className="primary" onClick={() => {
+      remainingMs.current = 30_000; elapsed.current = 0; activeSince.current = performance.now(); setStarted(true);
+    }}>Почати бліц</button>
   </div>;
-  if (finished || !pair) return <div className="training-content">
-    <h3>{mode === 'review' ? 'Повторення завершено' : 'Сесію завершено'}</h3>
-    <p>Правильних відповідей: {score.correct} із {score.total}.</p>
+  if (finished || !pair) return <div className="study-card">
+    <p className="eyebrow">СЕСІЯ</p>
+    <h3>{mode === 'review' ? 'На сьогодні все' : 'Сесію завершено'}</h3>
+    <p className="muted">Правильних відповідей: {score.correct} із {score.total}.</p>
   </div>;
 
-  return <div className="training-content">
+  const mnemonic = chosenMnemonic(pair, progress);
+  return <div className="study-card">
     <div className="session-meta"><span>Відповіді {score.correct}/{score.total}</span>
-      {mode === 'blitz' && <strong>Залишилось {remaining} с</strong>}</div>
-    <p className="eyebrow">{mode === 'reverse' ? 'ЯКА ЦЕ ПАРА?' : 'ПАРА'}</p>
-    <h3 className="prompt">{mode === 'reverse' ? chosenMnemonic(pair, progress).text : pair.pair}</h3>
+      {mode === 'blitz' && <strong>{remaining} с</strong>}</div>
+    <div className="card-prompt">
+      <p className="eyebrow">{mode === 'reverse' ? 'ЯКА ЦЕ ПАРА?' : 'ПАРА'}</p>
+      <h3 className="prompt">{mode === 'reverse' ? mnemonic.text : pair.pair}</h3>
+    </div>
     {mode === 'review' ? <>
       {!revealed ? <button className="primary" onClick={() => setRevealed(true)}>Показати мнемоніку</button> : <>
-        <p>{chosenMnemonic(pair, progress).text}</p><p className="formula">{pair.formula}</p>
-        {!feedback && <div className="actions">
-          {[{ label: 'Не згадав', q: 0 }, { label: 'Важко', q: 3 }, { label: 'Легко', q: 5 }].map(item =>
-            <button className="outline" key={item.q} onClick={() => answer(item.q >= 3, item.q)}>{item.label}</button>)}
+        <div className="review-answer">
+          {mnemonic.image && <MnemonicImage mnemonic={mnemonic} />}
+          <h3>{mnemonic.text}</h3>
+          <p className="formula">{pair.formula}</p>
+        </div>
+        {!feedback && <div className="rating-row">
+          {[{ label: 'Не згадав', q: 0, tone: 'again' }, { label: 'Важко', q: 3, tone: 'hard' }, { label: 'Легко', q: 5, tone: 'easy' }].map(item =>
+            <button className={'rating ' + item.tone} key={item.q} onClick={() => answer(item.q >= 3, item.q)}>{item.label}</button>)}
         </div>}
       </>}
     </> : <div className="choice-list">
@@ -76,34 +112,82 @@ function Session({ mode, progress, onRecord }: { mode: Mode; progress: Progress;
         {mode === 'reverse' ? choice.pair : chosenMnemonic(choice, progress).text}
       </button>)}
     </div>}
-    {feedback && <><p role="status">{feedback} {chosenMnemonic(pair, progress).text} · {pair.pair}</p>
+    {feedback && <><p role="status" className="muted">{feedback} {mnemonic.text} · {pair.pair}</p>
       <button className="primary" onClick={advance}>Далі →</button></>}
   </div>;
 }
 
-export default function Training({ progress, onRecord }: { progress: Progress; onRecord: RecordAnswer }) {
+function scopeKey(scope: Scope) {
+  return scope.kind === 'all' ? 'all' : scope.kind === 'letter' ? 'letter:' + scope.letter : 'range:' + scope.from + ':' + scope.to;
+}
+
+export default function Training({ progress, onRecord, active, resetEvent }: {
+  progress: Progress; onRecord: RecordAnswer; active: boolean; resetEvent: { scope: string; serial: number } | null;
+}) {
   const [mode, setMode] = useState<Mode>('review');
-  const [session, setSession] = useState(0);
-  const attempts = progress.attempts ?? [];
+  const [kind, setKind] = useState<Scope['kind']>('letter');
+  const [from, setFrom] = useState(letters[0].letter);
+  const [to, setTo] = useState(letters[letters.length - 1].letter);
+  const [sessions, setSessions] = useState<Record<string, SessionSpec>>({
+    ['review:letter:' + letters[0].letter]: { mode: 'review', scope: { kind: 'letter', letter: letters[0].letter }, generation: 0 },
+  });
+  useEffect(() => {
+    if (!resetEvent) return;
+    setSessions(old => Object.fromEntries(Object.entries(old).filter(([, spec]) =>
+      resetEvent.scope !== 'all' && !scopedPairs(spec.scope).some(p => p.l1 === resetEvent.scope))));
+  }, [resetEvent]);
+  const scope: Scope = kind === 'all' ? { kind } : kind === 'letter' ? { kind, letter: from } : { kind, from, to };
+  const key = mode + ':' + scopeKey(scope);
+  const pool = scopedPairs(scope);
+  const ids = new Set(pool.map(p => p.id));
+  const attempts = (progress.attempts ?? []).filter(a => ids.has(a.pairId));
   const correct = attempts.filter(a => a.correct).length;
   const slow = [...attempts].sort((a, b) => b.ms - a.ms).slice(0, 5);
-  return <section className="panel">
-    <p className="eyebrow">ТРЕНУВАННЯ</p><h2>Практика</h2>
-    <div className="actions mode-buttons">
-      {([{ id: 'review', label: 'На повторення' }, { id: 'blitz', label: 'Бліц' }, { id: 'reverse', label: 'Реверс' }] as const).map(m =>
-        <button className={mode === m.id ? 'chip active' : 'chip'} aria-pressed={mode === m.id}
-          key={m.id} onClick={() => { setMode(m.id); setSession(s => s + 1); }}>{m.label}</button>)}
+
+  function start() {
+    setSessions(old => ({ ...old, [key]: { mode, scope, generation: (old[key]?.generation ?? -1) + 1 } }));
+  }
+  return <section className="practice-layout">
+    <div className="panel practice-controls">
+      <p className="eyebrow">ТРЕНУВАННЯ</p><h2>Практика</h2>
+      <div className="segmented" aria-label="Режим практики">
+        {([{ id: 'review', label: 'Повторення' }, { id: 'blitz', label: 'Бліц' }, { id: 'reverse', label: 'Реверс' }] as const).map(m =>
+          <button className={mode === m.id ? 'active' : ''} aria-pressed={mode === m.id}
+            key={m.id} onClick={() => setMode(m.id)}>{m.label}</button>)}
+      </div>
+      <label className="field-label">Розділ
+        <select value={kind} onChange={e => setKind(e.target.value as Scope['kind'])}>
+          <option value="letter">Одна літера</option><option value="range">Діапазон</option><option value="all">Усі літери</option>
+        </select>
+      </label>
+      {kind !== 'all' && <div className="scope-fields">
+        <label className="field-label">{kind === 'range' ? 'Від' : 'Літера'}
+          <select value={from} onChange={e => setFrom(e.target.value)}>{letters.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
+        </label>
+        {kind === 'range' && <label className="field-label">До
+          <select value={to} onChange={e => setTo(e.target.value)}>{letters.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
+        </label>}
+      </div>}
     </div>
-    <Session key={mode + session} mode={mode} progress={progress} onRecord={onRecord} />
-    <button className="outline" onClick={() => setSession(s => s + 1)}>Нова сесія</button>
-    <section className="stats">
-      <h2>Статистика</h2>
-      <p>На повторення сьогодні: {duePairs(progress, Date.now()).length}</p>
-      <p>Відповідей: {attempts.length} · Правильних: {correct}</p>
-      <p>Точність: {attempts.length ? Math.round(correct / attempts.length * 100) : 0}%</p>
-      {slow.length > 0 && <><h3>Найповільніші відповіді</h3>
-        {slow.map((a, i) => <p key={i}>{pairById.get(a.pairId)?.pair ?? a.pairId} · {(a.ms / 1000).toFixed(1)} с</p>)}</>}
-    </section>
+    <div className="session-area">
+      {Object.entries(sessions).map(([id, spec]) => <div hidden={id !== key} key={id + ':' + spec.generation}>
+        <Session mode={spec.mode} scope={spec.scope} progress={progress} onRecord={onRecord} active={active && id === key} />
+      </div>)}
+      {!sessions[key] && <div className="study-card"><h3>Нова сесія</h3><p className="muted">Обрано карток: {pool.length}</p>
+        <button className="primary" onClick={start}>Почати сесію</button></div>}
+      {sessions[key] && <button className="text-button" onClick={start}>↻ Нова сесія</button>}
+    </div>
+    <details className="panel stats">
+      <summary>Статистика</summary>
+      <div className="stats-content">
+        <p>На повторення сьогодні <strong>{duePairs(progress, Date.now(), pool).length}</strong></p>
+        <p>Відповідей <strong>{attempts.length}</strong></p>
+        <p>Правильних <strong>{correct}</strong></p>
+        <p>Точність <strong>{attempts.length ? Math.round(correct / attempts.length * 100) : 0}%</strong></p>
+        {slow.length > 0 && <><h3>Найповільніші відповіді</h3>{slow.map((a, i) =>
+          <p key={i}>{pairById.get(a.pairId)?.pair ?? a.pairId} <strong>{(a.ms / 1000).toFixed(1)} с</strong></p>)}</>}
+      </div>
+    </details>
   </section>;
 }
 

@@ -1,4 +1,4 @@
-import { pairs } from './model';
+import { allMnemonics, letters, pairs } from './model';
 import type { Pair, Progress, Review } from './model';
 
 const DAY = 86_400_000;
@@ -10,10 +10,19 @@ export function schedule(previous: Review | undefined, quality: number, now: num
   return { interval, ease, reps, due: now + (interval === 0 ? 600_000 : interval * DAY) };
 }
 
-export function duePairs(progress: Progress, now: number): Pair[] {
+export type Scope = { kind: 'all' } | { kind: 'letter'; letter: string } | { kind: 'range'; from: string; to: string };
+export function scopedPairs(scope: Scope): Pair[] {
+  if (scope.kind === 'all') return pairs;
+  if (scope.kind === 'letter') return pairs.filter(p => p.l1 === scope.letter);
+  const start = letters.findIndex(l => l.letter === scope.from);
+  const end = letters.findIndex(l => l.letter === scope.to);
+  const allowed = new Set(letters.slice(Math.min(start, end), Math.max(start, end) + 1).map(l => l.letter));
+  return pairs.filter(p => allowed.has(p.l1));
+}
+export function duePairs(progress: Progress, now: number, pool: Pair[] = pairs): Pair[] {
   const end = new Date(now);
   end.setHours(23, 59, 59, 999);
-  return pairs.filter(p => !progress.reviews?.[p.id] || progress.reviews[p.id].due <= end.getTime())
+  return pool.filter(p => !progress.reviews?.[p.id] || progress.reviews[p.id].due <= end.getTime())
     .sort((a, b) => (progress.reviews?.[a.id]?.due ?? 0) - (progress.reviews?.[b.id]?.due ?? 0));
 }
 export function shuffle<T>(items: T[]): T[] {
@@ -24,17 +33,18 @@ export function shuffle<T>(items: T[]): T[] {
   }
   return result;
 }
-export function nextPair(progress: Progress, review: boolean, previous?: number): Pair | undefined {
-  const pool = review ? duePairs(progress, Date.now()) : pairs;
+export function nextPair(progress: Progress, review: boolean, previous?: number, scope: Pair[] = pairs): Pair | undefined {
+  const pool = review ? duePairs(progress, Date.now(), scope) : scope;
   return shuffle(pool.filter(p => p.id !== previous))[0] ?? (pool.length === 1 ? pool[0] : undefined);
 }
 export function chosenMnemonic(pair: Pair, progress: Progress) {
-  return pair.mnemonics.find(m => m.slot === progress.favorites[pair.id]) ?? pair.mnemonics[0];
+  const options = allMnemonics(pair, progress);
+  return options.find(m => m.slot === progress.favorites[pair.id]) ?? options[0];
 }
-export function makeChoices(pair: Pair, progress: Progress): Pair[] {
+export function makeChoices(pair: Pair, progress: Progress, pool: Pair[] = pairs): Pair[] {
   const target = chosenMnemonic(pair, progress).text.toLocaleLowerCase('uk');
-  const candidates = shuffle(pairs.filter(p => p.id !== pair.id &&
-    !p.mnemonics.some(m => m.text.toLocaleLowerCase('uk') === target)));
+  const candidates = shuffle(pool.filter(p => p.id !== pair.id &&
+    !allMnemonics(p, progress).some(m => m.text.toLocaleLowerCase('uk') === target)));
   const choices: Pair[] = [pair];
   const used = new Set([target]);
   for (const candidate of candidates) {
