@@ -6,7 +6,7 @@
 
 ## Статус проєкту
 
-Реалізовано MVP, режими практики, підключення WebP та конфігурацію Android. Для завершення ілюстрацій літери А потрібні 18 колажів. Деталі в [PROGRESS.md](PROGRESS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMAGE_ASSETS.md](docs/IMAGE_ASSETS.md) та [ANDROID.md](docs/ANDROID.md).
+Реалізовано MVP, режими практики, підключення WebP та конфігурацію Android. Ілюстрації літери А підключено: 18 колажів, 72 тайли WebP. Деталі в [PROGRESS.md](PROGRESS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [IMAGE_ASSETS.md](docs/IMAGE_ASSETS.md) та [ANDROID.md](docs/ANDROID.md).
 
 ## Як завантажити Android `.apk` з GitHub Actions
 

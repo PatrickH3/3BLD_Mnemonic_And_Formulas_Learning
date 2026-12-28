@@ -9,7 +9,7 @@
 | Етап 0 | ✅ Завершено | `stage-0-scaffold` | Валідація `pairs-y2awmo.json`, структура проєкту, документація, `slice_collage.py`, промпти літери `А`, базовий Vite+React+TS+Tailwind каркас і CI |
 | Етап 1 | ✅ Реалізовано, PR №1 | `stage-1-mvp` | MVP гри без картинок (вибір літери `А`–`Ш`, екран пари 2×2 з плейсхолдерами, підсвічування `highlightIndices`, формула, улюблена мнемоніка, експорт/імпорт JSON) |
 | Етап 2 | ✅ Реалізовано, PR №2 | `stage-2-game-srs` | Бліц-режим із таймером, легкий локальний SM-2 («На повторення сьогодні»), реверс-квіз, статистика |
-| Етап 3 | 🟡 Підключення готове, очікує ілюстрацій | `stage-3-images-A` | Нарізання та підключення оптимізованих WebP-картинок для літери `А` (`UBL`) |
+| Етап 3 | ✅ 18 колажів і 72 тайли підключено | `stage-3-images-A` | Нарізання та підключення оптимізованих WebP-картинок для літери `А` (`UBL`) |
 | Етап 4 | ✅ APK зібрано в CI | — | Capacitor + GitHub Actions збірка debug `.apk` та поступове додавання картинок для літер `Б`–`Ш` |
 
 ---
@@ -83,4 +83,8 @@ git reset --hard 850a203
 
 У гілці `feat/stage-4-android` додано індексацію і показ WebP, плейсхолдери, конфігурацію Capacitor, експорт JSON через системне меню Android та workflow debug APK. Інструкції містяться в [IMAGE_ASSETS.md](docs/IMAGE_ASSETS.md) та [ANDROID.md](docs/ANDROID.md).
 
-Вебзбірка, валідація даних, `cap add android` і `cap sync android` пройшли локально. Для завершення етапу 3 потрібні 18 колажів літери А. Збірка APK успішно пройшла в [GitHub Actions](https://github.com/PatrickH3/3BLD_Mnemonic_And_Formulas_Learning/actions/runs/52260936975), артефакт `app-debug-apk`. Зміни представлені в PR №3.
+Вебзбірка, валідація даних, `cap add android` і `cap sync android` пройшли локально. 18 колажів літери А нарізано й підключено. Збірка APK успішно пройшла в [GitHub Actions](https://github.com/PatrickH3/3BLD_Mnemonic_And_Formulas_Learning/actions/runs/52260936975), артефакт `app-debug-apk`. Зміни представлені в PR №3.
+
+## Ілюстрації літери А
+
+Нарізано 18 наданих PNG-колажів у 72 WebP-тайли. Оптимізовані колажі збережено у `public/images/collages/UBL`, тайли — у `public/images/UBL`. Індекс містить 72 зображення. Вебзбірку перевірено локально.
