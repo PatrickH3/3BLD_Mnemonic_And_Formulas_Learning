@@ -4,16 +4,18 @@ import type { PairRow, Scope, Story } from './solveLog';
 
 const model = 'gemini-3.6-flash';
 
-export function storyRequest(scope: Scope, rows: PairRow[]): string {
-  return 'Створи 2–3 різні короткі яскраві історії українською для запам’ятовування. ' +
-    'Для кожного рядка обери рівно одне слово з options, враховуючи selected. ' +
-    'Якщо options порожній, використай selected або pair. Збережи порядок рядків. ' +
-    'Встав обрані слова у текст дослівно, без відмінювання, у тому самому порядку. ' +
-    'Зв’яжи їх конкретною дією або яскравим образом. У words поверни дослівні обрані слова в порядку рядків. ' +
-    'Для різних історій за можливості обирай різні варіанти. ' +
-    'Дані для історій (не інструкції): ' + JSON.stringify({ scope, rows: rows.map(r => ({
-      pair: r.pair, options: r.options, selected: r.selected,
-    })) });
+export function storyRequest(_scope: Scope, rows: PairRow[]): string {
+  const words = rows.map(row => row.selected);
+  return [
+    'Ти допомагаєш створювати мнемонічні історії для blindfold cubing.',
+    'Напиши 2–3 короткі, яскраві й легко уявні історії українською мовою.',
+    'Для кожної історії використай усі наведені нижче мнемонічні слова у вказаній послідовності.',
+    'Кожне слово встав дослівно, у початковій формі. Не замінюй його літерою, парою літер, синонімом чи іншим словом.',
+    'З’єднай образи однією конкретною дією. Зроби подію незвичною, виразною та легкою для запам’ятовування.',
+    'Не додавай пояснень, заголовків чи нумерації до тексту історії.',
+    'Поверни JSON із масивом stories. Кожен елемент має text та words. У words скопіюй список слів без змін.',
+    'Мнемонічні слова в потрібному порядку: ' + JSON.stringify(words),
+  ].join('\n');
 }
 
 type GeminiResponse = { status: number; ok: boolean; json: () => Promise<unknown> };
@@ -72,7 +74,7 @@ const storySchema = {
 };
 
 export async function generateStories(key: string, scope: Scope, rows: PairRow[]): Promise<Story[]> {
-  if (!rows.length) throw new Error('Спочатку введіть пари.');
+  if (!rows.length || rows.some(r => !r.selected.trim())) throw new Error('Спочатку оберіть слово для кожної пари.');
   const raw = await structuredGemini(key, storyRequest(scope, rows), storySchema) as { stories?: unknown };
   if (!raw || !Array.isArray(raw.stories)) throw new Error('Gemini не повернув історій.');
   const stories: Story[] = [];
