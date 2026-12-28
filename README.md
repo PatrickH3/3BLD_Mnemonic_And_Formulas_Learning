@@ -42,6 +42,14 @@
 
 Докладніше — [Gemini](https://github.com/PatrickH3/3BLD_Mnemonic_And_Formulas_Learning/blob/feat/gemini-images/docs/GEMINI.md) у гілці PR #4.
 
+## Cloudflare Workers AI
+
+У [PR #5](https://github.com/PatrickH3/3BLD_Mnemonic_And_Formulas_Learning/pull/5) додано FLUX.1 Schnell як альтернативу Gemini. Для Workers Free доступно 10 000 Neurons на день за [тарифами Cloudflare](https://developers.cloudflare.com/workers-ai/platform/pricing/). На платному плані можливі списання понад квоту.
+
+Оберіть Cloudflare у налаштуваннях генерації, введіть Account ID і API token. Після цього натисніть «Згенерувати картинку» на картці без ілюстрації. Промпт описує стиль ілюстрацій літери А. Результат зберігається локально. Поля діють до перезапуску застосунку.
+
+[Інструкція Cloudflare](https://github.com/PatrickH3/3BLD_Mnemonic_And_Formulas_Learning/blob/feat/cloudflare-images/docs/CLOUDFLARE.md)
+
 ## Розробка
 
 ```bash
