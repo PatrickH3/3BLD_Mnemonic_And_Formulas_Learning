@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { letters, pairs, pairById, loadProgress, parseProgress, storageKey } from './model';
-import type { Mnemonic, Progress } from './model';
+import type { Attempt, Mnemonic, Progress } from './model';
+import Training from './Training';
+import { schedule } from './training';
 
 function Highlight({ mnemonic }: { mnemonic: Mnemonic }) {
   return <>{Array.from(mnemonic.text).map((char, index) =>
@@ -17,7 +19,7 @@ export default function App() {
     return saved?.l1 ?? letters[0].letter;
   });
   const [selectedId, setSelectedId] = useState<number | null>(progress.lastPairId);
-  const [screen, setScreen] = useState<'learn' | 'settings'>('learn');
+  const [screen, setScreen] = useState<'learn' | 'training' | 'settings'>('learn');
   const [notice, setNotice] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const visiblePairs = pairs.filter(pair => pair.l1 === letter);
@@ -46,6 +48,13 @@ export default function App() {
       else favorites[selected.id] = slot;
       return { ...old, favorites, lastPairId: selected.id };
     });
+  }
+  function recordAnswer(answer: Attempt, quality: number) {
+    setProgress(old => ({
+      ...old,
+      reviews: { ...old.reviews, [answer.pairId]: schedule(old.reviews?.[answer.pairId], quality, answer.at) },
+      attempts: [...(old.attempts ?? []), answer].slice(-2000),
+    }));
   }
   function exportBackup() {
     const blob = new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' });
@@ -77,12 +86,14 @@ export default function App() {
   return <main className="shell">
     <header className="topbar">
       <div><p className="eyebrow">КУБИК РУБІКА · 3×3</p><h1>UFR 3-Style</h1></div>
-      <button className="outline" onClick={() => { setScreen(screen === 'learn' ? 'settings' : 'learn'); setNotice(''); }}>
-        {screen === 'learn' ? 'Налаштування' : 'До навчання'}
-      </button>
+      <nav className="actions" aria-label="Розділи">
+        {([{ id: 'learn', label: 'Навчання' }, { id: 'training', label: 'Практика' }, { id: 'settings', label: 'Налаштування' }] as const).map(item =>
+          <button key={item.id} className={screen === item.id ? 'chip active' : 'outline'}
+            aria-current={screen === item.id ? 'page' : undefined} onClick={() => { setScreen(item.id); setNotice(''); }}>{item.label}</button>)}
+      </nav>
     </header>
     {notice && <p className="notice" role="status">{notice}</p>}
-    {screen === 'settings' ? <section className="panel settings">
+    {screen === 'training' ? <Training progress={progress} onRecord={recordAnswer} /> : screen === 'settings' ? <section className="panel settings">
       <h2>Резервна копія</h2>
       <p>Збережіть улюблені мнемоніки й останню пару у файл JSON або відновіть їх із копії.</p>
       <div className="actions">
