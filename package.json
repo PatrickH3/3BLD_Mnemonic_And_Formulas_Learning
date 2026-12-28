@@ -8,7 +8,7 @@
     "images:index": "node scripts/index_images.mjs",
     "predev": "npm run images:index",
     "prebuild": "npm run images:index && npm test",
-    "test": "node scripts/test_study.mjs",
+    "test": "node scripts/test_study.mjs && node scripts/test_gemini.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

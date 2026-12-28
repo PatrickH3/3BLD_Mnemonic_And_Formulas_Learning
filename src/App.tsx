@@ -3,8 +3,11 @@ import { Capacitor } from '@capacitor/core';
 import { allMnemonics, customMnemonic, letters, pairs, pairById, loadProgress, parseProgress, resetProgress, storageKey } from './model';
 import type { Attempt, Mnemonic, Pair, Progress } from './model';
 import Training from './Training';
-import MnemonicImage from './MnemonicImage';
+import MnemonicImage, { hasBundledImage } from './MnemonicImage';
 import { schedule } from './studyLogic';
+import { generateImage, imageModels } from './geminiImages';
+import type { ImageModel } from './geminiImages';
+import { deleteImage, exportImages, imageKey, imageKeys, parseImages, replaceImages, saveImage } from './imageStore';
 
 function Highlight({ mnemonic }: { mnemonic: Mnemonic }) {
   return <>{Array.from(mnemonic.text).map((char, index) =>
@@ -49,6 +52,11 @@ export default function App() {
   const [resetScope, setResetScope] = useState('all');
   const [trainingVersion, setTrainingVersion] = useState(0);
   const [resetEvent, setResetEvent] = useState<{ scope: string; serial: number } | null>(null);
+  const [apiKey, setApiKey] = useState('');
+  const [imageModel, setImageModel] = useState<ImageModel>(imageModels[0]);
+  const [generatedKeys, setGeneratedKeys] = useState<Set<string>>(new Set());
+  const [generating, setGenerating] = useState<string | null>(null);
+  const [imageMessage, setImageMessage] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const visiblePairs = pairs.filter(pair => pair.l1 === letter);
   const selected = visiblePairs.find(pair => pair.id === selectedId) ?? visiblePairs[0];
@@ -57,6 +65,11 @@ export default function App() {
     try { localStorage.setItem(storageKey, JSON.stringify(progress)); }
     catch { setNotice('Не вдалося зберегти прогрес на цьому пристрої. Експортуйте резервну копію.'); }
   }, [progress]);
+  useEffect(() => {
+    let cancelled = false;
+    void imageKeys().then(keys => { if (!cancelled) setGeneratedKeys(new Set(keys)); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   function chooseLetter(value: string) {
     const first = pairs.find(pair => pair.l1 === value);
@@ -81,13 +94,43 @@ export default function App() {
     if (!selected) return;
     setProgress(old => ({ ...old, custom: { ...old.custom, [selected.id]: [...(old.custom?.[selected.id] ?? []), m] } }));
   }
-  function removeCustom(slot: number) {
+  async function removeCustom(slot: number) {
     if (!selected || !window.confirm('Видалити цю власну мнемоніку?')) return;
+    const key = imageKey(selected.id, slot);
+    try {
+      if (generatedKeys.has(key)) {
+        await deleteImage(key);
+        setGeneratedKeys(old => { const next = new Set(old); next.delete(key); return next; });
+      }
+    } catch (error) { setImageMessage(error instanceof Error ? error.message : 'Не вдалося видалити картинку.'); return; }
     setProgress(old => {
       const favorites = { ...old.favorites };
       if (favorites[selected.id] === slot) delete favorites[selected.id];
       return { ...old, favorites, custom: { ...old.custom, [selected.id]: (old.custom?.[selected.id] ?? []).filter(m => m.slot !== slot) } };
     });
+  }
+  async function makeImage(pairId: number, mnemonic: Mnemonic) {
+    if (!apiKey.trim()) { setScreen('settings'); setNotice('Введіть ключ Gemini для цього запуску.'); return; }
+    const key = imageKey(pairId, mnemonic.slot);
+    setGenerating(key);
+    setImageMessage('Генерація може тривати до кількох хвилин.');
+    try {
+      const data = await generateImage(apiKey, imageModel, mnemonic.text);
+      await saveImage(key, data);
+      setGeneratedKeys(old => new Set([...old, key]));
+      setImageMessage('Картинку збережено на цьому пристрої.');
+    } catch (error) {
+      setImageMessage(error instanceof Error ? error.message : 'Не вдалося створити картинку.');
+    } finally { setGenerating(null); }
+  }
+  async function removeImage(pairId: number, slot: number) {
+    if (!window.confirm('Видалити згенеровану картинку?')) return;
+    const key = imageKey(pairId, slot);
+    try {
+      await deleteImage(key);
+      setGeneratedKeys(old => { const next = new Set(old); next.delete(key); return next; });
+      setImageMessage('Картинку видалено.');
+    } catch (error) { setImageMessage(error instanceof Error ? error.message : 'Не вдалося видалити картинку.'); }
   }
   function resetReviews() {
     const scope = resetScope === 'all' ? 'усіх карток' : `літери «${resetScope}»`;
@@ -104,12 +147,15 @@ export default function App() {
     }));
   }
   async function exportBackup() {
+    let backup: string;
+    try { backup = JSON.stringify({ ...progress, generatedImages: await exportImages() }, null, 2); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'Не вдалося підготувати копію.'); return; }
     if (Capacitor.isNativePlatform()) {
       try {
         const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
         const { Share } = await import('@capacitor/share');
         const file = await Filesystem.writeFile({
-          path: 'ufr-3style-backup.json', data: JSON.stringify(progress, null, 2),
+          path: 'ufr-3style-backup.json', data: backup,
           directory: Directory.Cache, encoding: Encoding.UTF8,
         });
         await Share.share({ title: 'Резервна копія UFR', url: file.uri, dialogTitle: 'Зберегти резервну копію' });
@@ -118,7 +164,7 @@ export default function App() {
       }
       return;
     }
-    const blob = new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' });
+    const blob = new Blob([backup], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -130,8 +176,12 @@ export default function App() {
   async function importBackup(file?: File) {
     if (!file) return;
     try {
-      const imported = parseProgress(JSON.parse(await file.text()));
+      const raw: unknown = JSON.parse(await file.text());
+      const imported = parseProgress(raw);
+      const images = parseImages((raw as Record<string, unknown>).generatedImages, imported);
       if (!window.confirm('Замінити поточний прогрес даними з резервної копії?')) return;
+      await replaceImages(images);
+      setGeneratedKeys(new Set(Object.keys(images)));
       setProgress(imported);
       setResetEvent(null);
       setTrainingVersion(v => v + 1);
@@ -163,11 +213,26 @@ export default function App() {
       </nav>
     </header>
     {notice && <p className="notice" role="status">{notice}</p>}
-    <div hidden={screen !== 'training'}><Training key={trainingVersion} progress={progress} onRecord={recordAnswer}
+    <div hidden={screen !== 'training'}><Training key={trainingVersion} progress={progress} onRecord={recordAnswer} generatedKeys={generatedKeys}
       active={screen === 'training'} resetEvent={resetEvent} /></div>
     {screen === 'settings' ? <section className="panel settings">
+      <div className="gemini-settings">
+        <h2>Gemini Nano Banana</h2>
+        <label className="field-label">Ключ Gemini API
+          <input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)}
+            placeholder="Вставте ключ API" />
+        </label>
+        <label className="field-label">Модель
+          <select value={imageModel} onChange={e => setImageModel(e.target.value as ImageModel)}>
+            <option value="gemini-nano-banana-3">Nano Banana 3</option>
+            <option value="gemini-3.1-flash-image">Nano Banana 2</option>
+          </select>
+        </label>
+        <p>Ключ використовується лише під час цього запуску. Запит надсилається до Google після натискання «Згенерувати». Можлива оплата за API.</p>
+        {apiKey && <button className="text-button" onClick={() => setApiKey('')}>Очистити ключ</button>}
+      </div>
       <h2>Резервна копія</h2>
-      <p>Збережіть власні мнемоніки, улюблені та прогрес повторень у файл JSON.</p>
+      <p>Збережіть власні мнемоніки, картинки, улюблені та прогрес повторень у файл JSON.</p>
       <div className="actions">
         <button className="primary" onClick={() => void exportBackup()}>Експорт JSON</button>
         <button className="outline" onClick={() => fileRef.current?.click()}>Імпорт JSON</button>
@@ -208,9 +273,10 @@ export default function App() {
         <p className="eyebrow">03 · МНЕМОНІКИ</p>
         <div className="detail-heading"><h2>{selected.pair}</h2><span className="badge">{selected.algType === 'algorithm' ? 'Алгоритм' : 'Комутатор'}</span></div>
         <p className="formula">{selected.formula}</p>
+        {imageMessage && <p className="notice" role="status">{imageMessage}</p>}
         <div className="cards">
           {allMnemonics(selected, progress).map(m => <article className="mnemonic" key={m.slot}>
-            <MnemonicImage mnemonic={m} />
+            <MnemonicImage mnemonic={m} pairId={selected.id} generated={generatedKeys.has(imageKey(selected.id, m.slot))} />
             <div className="card-body">
               <p className="kind">{m.kind === 'custom' ? 'Власна' : m.kind === 'character' ? 'Персонаж' : 'Слово'}</p>
               <h3><Highlight mnemonic={m} /></h3>
@@ -219,7 +285,13 @@ export default function App() {
                 onClick={() => favorite(m.slot)}>
                 {progress.favorites[selected.id] === m.slot ? '★ Улюблена' : '☆ Обрати'}
               </button>
-              {m.kind === 'custom' && <button className="text-button" onClick={() => removeCustom(m.slot)}>Видалити</button>}
+              {!hasBundledImage(m) && !generatedKeys.has(imageKey(selected.id, m.slot)) &&
+                <button className="text-button" disabled={!!generating} onClick={() => void makeImage(selected.id, m)}>
+                  {generating === imageKey(selected.id, m.slot) ? 'Генерується…' : '✧ Згенерувати картинку'}
+                </button>}
+              {generatedKeys.has(imageKey(selected.id, m.slot)) &&
+                <button className="text-button" onClick={() => void removeImage(selected.id, m.slot)}>Видалити картинку</button>}
+              {m.kind === 'custom' && <button className="text-button" disabled={!!generating} onClick={() => void removeCustom(m.slot)}>Видалити слово</button>}
             </div>
           </article>)}
         </div>

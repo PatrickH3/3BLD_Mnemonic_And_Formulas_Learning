@@ -61,6 +61,9 @@ input, select { min-width: 0; border: 1px solid #40536b; border-radius: 10px; ba
 .text-button { border: 0; background: transparent; color: var(--muted); padding: 7px 3px; font-size: .85rem; }
 .settings .actions { justify-content: flex-start; margin-top: 14px; }
 .settings > .text-button { margin-top: 12px; }
+.gemini-settings { display: grid; gap: 10px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.gemini-settings h2 { margin: 0; }
+.gemini-settings .text-button { justify-self: start; }
 .notice { padding: 12px; background: #263b4c; border-radius: 12px; }
 .practice-layout { display: grid; gap: 14px; width: min(100%, 590px); margin: 0 auto; }
 .practice-controls { display: grid; gap: 12px; }

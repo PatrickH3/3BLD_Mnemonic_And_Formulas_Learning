@@ -4,13 +4,14 @@ import type { Attempt, Pair, Progress } from './model';
 import { chosenMnemonic, duePairs, makeChoices, nextPair, scopedPairs, shuffle } from './studyLogic';
 import type { Scope } from './studyLogic';
 import MnemonicImage from './MnemonicImage';
+import { imageKey } from './imageStore';
 
 type Mode = 'blitz' | 'review' | 'reverse';
 type RecordAnswer = (answer: Attempt, quality: number) => void;
 type SessionSpec = { mode: Mode; scope: Scope; generation: number };
 
-function Session({ mode, scope, progress, onRecord, active }: {
-  mode: Mode; scope: Scope; progress: Progress; onRecord: RecordAnswer; active: boolean;
+function Session({ mode, scope, progress, onRecord, active, generatedKeys }: {
+  mode: Mode; scope: Scope; progress: Progress; onRecord: RecordAnswer; active: boolean; generatedKeys: Set<string>;
 }) {
   const pool = useMemo(() => scopedPairs(scope), [scope]);
   const [started, setStarted] = useState(mode !== 'blitz');
@@ -97,7 +98,8 @@ function Session({ mode, scope, progress, onRecord, active }: {
     {mode === 'review' ? <>
       {!revealed ? <button className="primary" onClick={() => setRevealed(true)}>Показати мнемоніку</button> : <>
         <div className="review-answer">
-          {mnemonic.image && <MnemonicImage mnemonic={mnemonic} />}
+          {(mnemonic.image || generatedKeys.has(imageKey(pair.id, mnemonic.slot))) &&
+            <MnemonicImage mnemonic={mnemonic} pairId={pair.id} generated={generatedKeys.has(imageKey(pair.id, mnemonic.slot))} />}
           <h3>{mnemonic.text}</h3>
           <p className="formula">{pair.formula}</p>
         </div>
@@ -121,8 +123,8 @@ function scopeKey(scope: Scope) {
   return scope.kind === 'all' ? 'all' : scope.kind === 'letter' ? 'letter:' + scope.letter : 'range:' + scope.from + ':' + scope.to;
 }
 
-export default function Training({ progress, onRecord, active, resetEvent }: {
-  progress: Progress; onRecord: RecordAnswer; active: boolean; resetEvent: { scope: string; serial: number } | null;
+export default function Training({ progress, onRecord, active, resetEvent, generatedKeys }: {
+  progress: Progress; onRecord: RecordAnswer; active: boolean; resetEvent: { scope: string; serial: number } | null; generatedKeys: Set<string>;
 }) {
   const [mode, setMode] = useState<Mode>('review');
   const [kind, setKind] = useState<Scope['kind']>('letter');
@@ -171,7 +173,8 @@ export default function Training({ progress, onRecord, active, resetEvent }: {
     </div>
     <div className="session-area">
       {Object.entries(sessions).map(([id, spec]) => <div hidden={id !== key} key={id + ':' + spec.generation}>
-        <Session mode={spec.mode} scope={spec.scope} progress={progress} onRecord={onRecord} active={active && id === key} />
+        <Session mode={spec.mode} scope={spec.scope} progress={progress} onRecord={onRecord}
+          generatedKeys={generatedKeys} active={active && id === key} />
       </div>)}
       {!sessions[key] && <div className="study-card"><h3>Нова сесія</h3><p className="muted">Обрано карток: {pool.length}</p>
         <button className="primary" onClick={start}>Почати сесію</button></div>}
