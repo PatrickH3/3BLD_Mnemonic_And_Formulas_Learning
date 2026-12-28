@@ -18,9 +18,19 @@ try {
   assert.equal(rows.length, 2);
   assert.ok(rows[0].options.length > 0 && rows[0].options.length <= 4);
   assert.equal(log.pairRows('edges', 'АБ', progress, { 'edges:0': 'слово' })[0].selected, 'слово');
+  assert.ok(log.validMnemonicWord('ДА', 'Данте'));
+  assert.equal(log.validMnemonicWord('ДА', 'ДА'), false);
+  assert.equal(log.validMnemonicWord('ДА', 'ліс'), false);
+  const customProgress = { ...progress, solveWords: { 'corners:ДА': ['Данте'] } };
+  assert.ok(log.pairRows('corners', 'ДА', customProgress, {})[0].options.includes('Данте'));
+  assert.deepEqual(model.parseProgress(JSON.parse(JSON.stringify(customProgress))).solveWords, customProgress.solveWords);
   const demo = [{ key: 'edges:0', pair: 'АБ', options: ['кіт','пес'], selected: 'кіт' },
     { key: 'edges:1', pair: 'ВГ', options: ['ліс'], selected: 'ліс' }];
   assert.ok(log.validateStoryWords('Кіт бачить ліс.', ['кіт','ліс'], demo));
+  assert.equal(log.validateStoryWords('Пес бачить ліс.', ['пес','ліс'], demo), false);
+  const request = gem.storyRequest('edges', demo);
+  assert.ok(request.includes('["кіт","ліс"]'));
+  assert.ok(!request.includes('АБ') && !request.includes('пес'));
   assert.equal(log.validateStoryWords('Ліс бачить кіт.', ['кіт','ліс'], demo), false);
   const record = log.newSolve();
   assert.deepEqual(log.parseSolves(undefined), []);
