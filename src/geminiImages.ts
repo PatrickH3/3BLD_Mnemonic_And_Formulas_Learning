@@ -7,7 +7,7 @@ const subjectDescriptions: Record<string, string> = {
 
 export function imagePrompt(word: string): string {
   const subject = subjectDescriptions[word.trim().toLocaleLowerCase('uk')] ??
-    `The recognizable meaning of the Ukrainian mnemonic "${word.trim()}". Depict its characteristic appearance and distinguishing features as one object or character.`;
+    `The recognizable meaning of the mnemonic "${word.trim()}". Depict its characteristic appearance and distinguishing features as one object or character.`;
   return `Create a square 1:1 illustration for a memory-training flashcard.
 Subject: ${subject}
 Composition: one centered subject, generous empty padding, clear silhouette, readable at small mobile size.
