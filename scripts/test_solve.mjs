@@ -18,6 +18,11 @@ try {
   assert.equal(rows.length, 2);
   assert.ok(rows[0].options.length > 0 && rows[0].options.length <= 4);
   assert.equal(log.pairRows('edges', 'АБ', progress, { 'edges:0': 'слово' })[0].selected, 'слово');
+  assert.equal(log.pairRows('edges', 'АБ', progress, {})[0].formula, undefined);
+  const sampleCorners = log.pairRows('corners', 'ЧМДОСА', progress, {});
+  assert.deepEqual(sampleCorners.map(r => r.pair), ['ЧМ', 'ДО', 'СА']);
+  assert.ok(sampleCorners.every(r => typeof r.formula === 'string' && r.formula.length > 0 && r.algType === 'commutator'));
+  assert.equal(log.pairRows('corners', 'АБ', progress, {})[0].formula, undefined);
   assert.ok(log.validMnemonicWord('ДА', 'Данте'));
   assert.equal(log.validMnemonicWord('ДА', 'ДА'), false);
   assert.equal(log.validMnemonicWord('ДА', 'ліс'), false);

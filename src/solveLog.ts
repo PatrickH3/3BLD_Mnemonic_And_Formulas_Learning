@@ -9,7 +9,7 @@ export type Solve = {
   edges: string; corners: string; selections: Record<string, string>;
   stories: Story[]; primaryStoryId: string | null;
 };
-export type PairRow = { key: string; pair: string; options: string[]; selected: string };
+export type PairRow = { key: string; pair: string; options: string[]; selected: string; formula?: string; algType?: string };
 const pairMap = new Map(pairs.map(p => [p.pair.toLocaleUpperCase('uk'), p]));
 
 export function newId(): string {
@@ -53,7 +53,7 @@ export function pairRows(piece: Piece, input: string, progress: Progress, select
     const saved = selections[key];
     const options = [...new Set([...base, ...custom, ...(!found && saved ? [saved] : [])])];
     const selected = saved && options.includes(saved) ? saved : options[0] ?? '';
-    return { key, pair, options, selected };
+    return { key, pair, options, selected, ...(found ? { formula: found.formula, algType: found.algType } : {}) };
   });
 }
 export function storyRows(scope: Scope, edges: PairRow[], corners: PairRow[]): PairRow[] {

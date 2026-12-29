@@ -9,8 +9,35 @@ type Props = { progress: Progress; apiKey: string; cloudAccount: string; cloudTo
   onAddWord: (piece: Piece, pair: string, word: string) => void };
 const scopeLabels: Record<Scope, string> = { edges: 'Ребра', corners: 'Кути', all: 'Увесь скрамбл' };
 
-function PairWordPicker({ row, custom, onChoose, onAdd }: {
-  row: PairRow; custom: string[]; onChoose: (word: string) => void; onAdd: (word: string) => void;
+function missingFormulaText(piece: Piece): string {
+  return piece === 'edges'
+    ? 'Формулу для ребер ще не додано в базу.'
+    : 'Формулу не знайдено в базі.';
+}
+
+function PairFormulaSequence({ piece, rows }: { piece: Piece; rows: PairRow[] }) {
+  if (!rows.length) return null;
+  const label = piece === 'edges' ? 'ребер' : 'кутів';
+  return <details open className="solve-formula-list">
+    <summary>Формули по порядку · {label} ({rows.length})</summary>
+    {piece === 'edges' && <p className="muted solve-formula-note">База формул для ребер ще не підключена.</p>}
+    <ol className="solve-formula-items">
+      {rows.map(row => <li key={row.key + ':' + row.pair}>
+        <strong>{row.pair}</strong>
+        <span className="solve-formula-sep" aria-hidden="true">—</span>
+        {row.formula ? <>
+          <code className="solve-formula-code">{row.formula}</code>
+          {row.algType === 'algorithm' && <span className="solve-alg-tag">алг</span>}
+        </> : <span className="muted solve-formula-missing">
+          {piece === 'edges' ? 'формулу ще не додано' : 'не знайдено'}
+        </span>}
+      </li>)}
+    </ol>
+  </details>;
+}
+
+function PairWordPicker({ piece, row, custom, onChoose, onAdd }: {
+  piece: Piece; row: PairRow; custom: string[]; onChoose: (word: string) => void; onAdd: (word: string) => void;
 }) {
   const [word, setWord] = useState('');
   const [error, setError] = useState('');
@@ -41,6 +68,12 @@ function PairWordPicker({ row, custom, onChoose, onAdd }: {
         }}>Додати й обрати</button>
         {error && <p className="field-error">{error}</p>}
       </details>
+    </div>
+    <div className="solve-pair-formula">
+      {row.formula ? <>
+        <span className="solve-formula-label">{row.algType === 'algorithm' ? 'Алгоритм' : 'Комутатор'}:</span>
+        <code className="solve-formula-code">{row.formula}</code>
+      </> : <p className="muted solve-formula-missing">{missingFormulaText(piece)}</p>}
     </div>
   </div>;
 }
@@ -158,7 +191,8 @@ export default function SolveLog({ progress, apiKey, cloudAccount, cloudToken, o
   }
   function renderPairs(piece: Piece, rows: PairRow[], parsed: ReturnType<typeof parsePairs>) {
     return <div className="solve-pairs">
-      {rows.map(row => <PairWordPicker key={row.key + ':' + row.pair} row={row}
+      <PairFormulaSequence piece={piece} rows={rows} />
+      {rows.map(row => <PairWordPicker key={row.key + ':' + row.pair} piece={piece} row={row}
         custom={progress.solveWords?.[piece + ':' + row.pair] ?? []}
         onChoose={word => choose(row, word)}
         onAdd={word => { onAddWord(piece, row.pair, word); choose(row, word); }} />)}
