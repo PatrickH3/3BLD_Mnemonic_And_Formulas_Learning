@@ -12,6 +12,19 @@ import { imagePrompt } from './geminiImages';
 import { generateCloudflareImage } from './cloudflareImages';
 import { deleteImage, exportImages, imageKey, imageKeys, parseImages, replaceImages, saveImage } from './imageStore';
 
+const secretsKey = 'ufr-3style-secrets-v1';
+function loadSecrets(): { apiKey: string; cloudAccount: string; cloudToken: string } {
+  try {
+    const raw = localStorage.getItem(secretsKey);
+    if (!raw) return { apiKey: '', cloudAccount: '', cloudToken: '' };
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    const text = (key: string) => typeof obj[key] === 'string' ? obj[key] as string : '';
+    return { apiKey: text('apiKey'), cloudAccount: text('cloudAccount'), cloudToken: text('cloudToken') };
+  } catch {
+    return { apiKey: '', cloudAccount: '', cloudToken: '' };
+  }
+}
+
 function Highlight({ mnemonic }: { mnemonic: Mnemonic }) {
   return <>{Array.from(mnemonic.text).map((char, index) =>
     mnemonic.highlightIndices.includes(index)
@@ -60,9 +73,10 @@ export default function App() {
   const [resetScope, setResetScope] = useState('all');
   const [trainingVersion, setTrainingVersion] = useState(0);
   const [resetEvent, setResetEvent] = useState<{ scope: string; piece: Piece; serial: number } | null>(null);
-  const [cloudAccount, setCloudAccount] = useState('');
-  const [cloudToken, setCloudToken] = useState('');
-  const [apiKey, setApiKey] = useState('');
+  const savedSecrets = loadSecrets();
+  const [cloudAccount, setCloudAccount] = useState(savedSecrets.cloudAccount);
+  const [cloudToken, setCloudToken] = useState(savedSecrets.cloudToken);
+  const [apiKey, setApiKey] = useState(savedSecrets.apiKey);
   const [generatedKeys, setGeneratedKeys] = useState<Set<string>>(new Set());
   const [generating, setGenerating] = useState<string | null>(null);
   const [promptDrafts, setPromptDrafts] = useState<Record<string, string>>({});
@@ -78,6 +92,10 @@ export default function App() {
     try { localStorage.setItem(storageKey, JSON.stringify(progress)); }
     catch { setNotice('Не вдалося зберегти прогрес на цьому пристрої. Експортуйте резервну копію.'); }
   }, [progress]);
+  useEffect(() => {
+    try { localStorage.setItem(secretsKey, JSON.stringify({ apiKey, cloudAccount, cloudToken })); }
+    catch { setNotice('Не вдалося зберегти ключі на цьому пристрої.'); }
+  }, [apiKey, cloudAccount, cloudToken]);
   useEffect(() => {
     let cancelled = false;
     void imageKeys().then(keys => { if (!cancelled) setGeneratedKeys(new Set(keys)); }).catch(() => {});
@@ -263,7 +281,7 @@ export default function App() {
           <input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)}
             placeholder="Вставте ключ API" />
         </label>
-        <p>Gemini створює історії та англійські промпти для картинок.</p>
+        <p>Gemini створює історії та англійські промпти для картинок. Ключ лишається на цьому пристрої після виходу.</p>
         {apiKey && <button className="text-button" onClick={() => setApiKey('')}>Очистити ключ</button>}
       </div>
       <div className="gemini-settings">
@@ -274,7 +292,7 @@ export default function App() {
         <label className="field-label">Cloudflare API token
           <input type="password" value={cloudToken} onChange={e => setCloudToken(e.target.value)} placeholder="Вставте токен" autoComplete="off" />
         </label>
-        <p>Cloudflare FLUX генерує картинки. Значення обох сервісів діють до перезапуску застосунку.</p>
+        <p>Cloudflare FLUX генерує картинки. Account ID і токен теж зберігаються на пристрої й не потрапляють у JSON-копію.</p>
         <a href="https://developers.cloudflare.com/workers-ai/get-started/rest-api/" target="_blank" rel="noreferrer">Інструкція Cloudflare</a>
         {(cloudAccount || cloudToken) && <button className="text-button" onClick={() => { setCloudAccount(''); setCloudToken(''); }}>Очистити поля</button>}
       </div>
