@@ -1,8 +1,8 @@
 import { allMnemonics, pairs } from './model';
-import type { Progress } from './model';
+import type { Piece, Progress } from './model';
 
 export type Scope = 'edges' | 'corners' | 'all';
-export type Piece = 'edges' | 'corners';
+export type { Piece };
 export type Story = { id: string; scope: Scope; text: string; words: string[]; prompt?: string; image?: string };
 export type Solve = {
   id: string; date: string; scramble: string; time: string; result: '' | 'OK' | 'DNF';
@@ -10,7 +10,7 @@ export type Solve = {
   stories: Story[]; primaryStoryId: string | null;
 };
 export type PairRow = { key: string; pair: string; options: string[]; selected: string; formula?: string; algType?: string };
-const pairMap = new Map(pairs.map(p => [p.pair.toLocaleUpperCase('uk'), p]));
+const pairMap = new Map(pairs.map(p => [p.piece + ':' + p.pair.toLocaleUpperCase('uk'), p]));
 
 export function newId(): string {
   return globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
@@ -42,7 +42,7 @@ export function validMnemonicWord(pair: string, word: string): boolean {
 export function pairRows(piece: Piece, input: string, progress: Progress, selections: Record<string, string>): PairRow[] {
   return parsePairs(input).pairs.map((pair, index) => {
     const key = piece + ':' + index;
-    const found = piece === 'corners' ? pairMap.get(pair) : undefined;
+    const found = pairMap.get(piece + ':' + pair);
     const all = found ? allMnemonics(found, progress) : [];
     const favorite = found ? progress.favorites[found.id] : undefined;
     const sorted = [...all].sort((a, b) =>

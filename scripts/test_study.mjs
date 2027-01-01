@@ -15,6 +15,13 @@ try {
   assert.equal(study.scopedPairs({ kind: 'range', from: 'А', to: 'В' }).length, 54);
   assert.equal(study.scopedPairs({ kind: 'range', from: 'В', to: 'А' }).length, 54);
   assert.equal(study.scopedPairs({ kind: 'all' }).length, 378);
+  assert.equal(study.scopedPairs({ kind: 'letter', letter: 'А' }, 'edges').length, 20);
+  assert.equal(study.scopedPairs({ kind: 'all' }, 'edges').length, 440);
+  const edge = model.pairs.find(p => p.piece === 'edges' && p.pair === 'АВ');
+  assert.ok(edge);
+  assert.equal(edge.id, 100_001);
+  assert.equal(model.pairs.filter(p => p.piece === 'corners').length, 378);
+  assert.equal(new Set(model.pairs.map(p => p.id)).size, 378 + 440);
   const custom = model.customMnemonic(a, 'алмаз', 5);
   assert.deepEqual(custom.highlightIndices, [0, 1]);
   assert.throws(() => model.customMnemonic(a, 'вишня', 5));

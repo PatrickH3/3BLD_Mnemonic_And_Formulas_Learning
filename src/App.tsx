@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import SolveLog from './SolveJournal';
 import { loadSolves, parseSolves, replaceSolves } from './solveLog';
-import type { Piece } from './solveLog';
+import type { Piece as SolvePiece } from './solveLog';
 import { Capacitor } from '@capacitor/core';
-import { allMnemonics, customMnemonic, letters, pairs, pairById, loadProgress, parseProgress, resetProgress, storageKey } from './model';
-import type { Attempt, Mnemonic, Pair, Progress } from './model';
+import { allMnemonics, customMnemonic, lettersFor, pairsFor, pairById, loadProgress, parseProgress, resetProgress, storageKey } from './model';
+import type { Attempt, Mnemonic, Pair, Piece, Progress } from './model';
 import Training from './Training';
 import MnemonicImage, { hasBundledImage } from './MnemonicImage';
 import { schedule } from './studyLogic';
@@ -45,16 +45,21 @@ function AddMnemonic({ pair, options, onAdd }: { pair: Pair; options: Mnemonic[]
 
 export default function App() {
   const [progress, setProgress] = useState<Progress>(loadProgress);
+  const [piece, setPiece] = useState<Piece>(() => {
+    const saved = progress.lastPairId === null ? undefined : pairById.get(progress.lastPairId);
+    return saved?.piece ?? 'corners';
+  });
   const [letter, setLetter] = useState(() => {
     const saved = progress.lastPairId === null ? undefined : pairById.get(progress.lastPairId);
-    return saved?.l1 ?? letters[0].letter;
+    return saved?.l1 ?? lettersFor(saved?.piece ?? 'corners')[0].letter;
   });
   const [selectedId, setSelectedId] = useState<number | null>(progress.lastPairId);
   const [screen, setScreen] = useState<'learn' | 'training' | 'solves' | 'settings'>('learn');
   const [notice, setNotice] = useState('');
+  const [resetPiece, setResetPiece] = useState<Piece>('corners');
   const [resetScope, setResetScope] = useState('all');
   const [trainingVersion, setTrainingVersion] = useState(0);
-  const [resetEvent, setResetEvent] = useState<{ scope: string; serial: number } | null>(null);
+  const [resetEvent, setResetEvent] = useState<{ scope: string; piece: Piece; serial: number } | null>(null);
   const [cloudAccount, setCloudAccount] = useState('');
   const [cloudToken, setCloudToken] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -64,7 +69,9 @@ export default function App() {
   const [imageMessage, setImageMessage] = useState('');
   const [imageFeedback, setImageFeedback] = useState<{ key: string; message: string; error: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const visiblePairs = pairs.filter(pair => pair.l1 === letter);
+  const alphabet = lettersFor(piece);
+  const resetLetters = lettersFor(resetPiece);
+  const visiblePairs = pairsFor(piece).filter(pair => pair.l1 === letter);
   const selected = visiblePairs.find(pair => pair.id === selectedId) ?? visiblePairs[0];
 
   useEffect(() => {
@@ -77,8 +84,8 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
-  function addSolveWord(piece: Piece, pair: string, word: string) {
-    const key = piece + ':' + pair;
+  function addSolveWord(solvePiece: SolvePiece, pair: string, word: string) {
+    const key = solvePiece + ':' + pair;
     setProgress(old => {
       const words = old.solveWords?.[key] ?? [];
       if (words.some(w => w.toLocaleLowerCase('uk') === word.toLocaleLowerCase('uk'))) return old;
@@ -86,8 +93,17 @@ export default function App() {
     });
   }
 
+  function choosePiece(next: Piece) {
+    const nextLetters = lettersFor(next);
+    const nextLetter = nextLetters.some(item => item.letter === letter) ? letter : nextLetters[0].letter;
+    const first = pairsFor(next).find(item => item.l1 === nextLetter);
+    setPiece(next);
+    setLetter(nextLetter);
+    setSelectedId(first?.id ?? null);
+    if (first) setProgress(old => ({ ...old, lastPairId: first.id }));
+  }
   function chooseLetter(value: string) {
-    const first = pairs.find(pair => pair.l1 === value);
+    const first = pairsFor(piece).find(item => item.l1 === value);
     setLetter(value);
     setSelectedId(first?.id ?? null);
     if (first) setProgress(old => ({ ...old, lastPairId: first.id }));
@@ -154,8 +170,8 @@ export default function App() {
   function resetReviews() {
     const scope = resetScope === 'all' ? 'усіх карток' : `літери «${resetScope}»`;
     if (!window.confirm(`Скинути повторення та статистику для ${scope}? Улюблені й власні мнемоніки залишаться.`)) return;
-    setProgress(old => resetProgress(old, resetScope));
-    setResetEvent(old => ({ scope: resetScope, serial: (old?.serial ?? 0) + 1 }));
+    setProgress(old => resetProgress(old, resetScope, resetPiece));
+    setResetEvent(old => ({ scope: resetScope, piece: resetPiece, serial: (old?.serial ?? 0) + 1 }));
     setNotice('Прогрес повторень скинуто.');
   }
   function recordAnswer(answer: Attempt, quality: number) {
@@ -207,7 +223,9 @@ export default function App() {
       setResetEvent(null);
       setTrainingVersion(v => v + 1);
       const pair = imported.lastPairId === null ? undefined : pairById.get(imported.lastPairId);
-      setLetter(pair?.l1 ?? letters[0].letter);
+      const nextPiece = pair?.piece ?? 'corners';
+      setPiece(nextPiece);
+      setLetter(pair?.l1 ?? lettersFor(nextPiece)[0].letter);
       setSelectedId(imported.lastPairId);
       setNotice('Прогрес імпортовано.');
     } catch (error) {
@@ -270,9 +288,15 @@ export default function App() {
       </div>
       <div className="reset-panel">
         <h2>Скинути повторення</h2>
+        <label className="field-label">Що скидати
+          <select value={resetPiece} onChange={e => { setResetPiece(e.target.value as Piece); setResetScope('all'); }}>
+            <option value="corners">Кути</option>
+            <option value="edges">Ребра</option>
+          </select>
+        </label>
         <label className="field-label">Розділ
           <select value={resetScope} onChange={e => setResetScope(e.target.value)}>
-            <option value="all">Усі літери</option>{letters.map(l => <option key={l.letter} value={l.letter}>Літера {l.letter}</option>)}
+            <option value="all">Усі літери</option>{resetLetters.map(l => <option key={l.letter} value={l.letter}>Літера {l.letter}</option>)}
           </select>
         </label>
         <p>Видаляє розклад і статистику вибраних карток. Улюблені та власні слова залишаються.</p>
@@ -282,9 +306,16 @@ export default function App() {
     </section> : screen === 'learn' ? <>
       <section className="panel">
         <p className="eyebrow">01 · ВИБІР</p>
+        <h2>{piece === 'edges' ? 'Ребра' : 'Кути'}</h2>
+        <div className="segmented duo" aria-label="Кути чи ребра">
+          {([{ id: 'corners', label: 'Кути' }, { id: 'edges', label: 'Ребра' }] as const).map(item =>
+            <button key={item.id} className={piece === item.id ? 'active' : ''} aria-pressed={piece === item.id}
+              onClick={() => choosePiece(item.id)}>{item.label}</button>)}
+        </div>
+        <p className="muted">{piece === 'edges' ? 'Буфер UF · 440 пар' : 'Буфер UFR · 378 пар'}</p>
         <h2>Перша літера</h2>
         <div className="letter-grid" aria-label="Перша літера">
-          {letters.map(item => <button key={item.letter} className={letter === item.letter ? 'chip active' : 'chip'}
+          {alphabet.map(item => <button key={item.letter} className={letter === item.letter ? 'chip active' : 'chip'}
             aria-pressed={letter === item.letter} onClick={() => chooseLetter(item.letter)}>{item.letter}</button>)}
         </div>
       </section>

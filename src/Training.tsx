@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { letters, pairById } from './model';
-import type { Attempt, Pair, Progress } from './model';
+import { lettersFor, pairById } from './model';
+import type { Attempt, Pair, Piece, Progress } from './model';
 import { chosenMnemonic, duePairs, makeChoices, nextPair, scopedPairs, shuffle } from './studyLogic';
 import type { Scope } from './studyLogic';
 import MnemonicImage from './MnemonicImage';
@@ -8,12 +8,12 @@ import { imageKey } from './imageStore';
 
 type Mode = 'blitz' | 'review' | 'reverse';
 type RecordAnswer = (answer: Attempt, quality: number) => void;
-type SessionSpec = { mode: Mode; scope: Scope; generation: number };
+type SessionSpec = { mode: Mode; scope: Scope; piece: Piece; generation: number };
 
-function Session({ mode, scope, progress, onRecord, active, generatedKeys }: {
-  mode: Mode; scope: Scope; progress: Progress; onRecord: RecordAnswer; active: boolean; generatedKeys: Set<string>;
+function Session({ mode, scope, piece, progress, onRecord, active, generatedKeys }: {
+  mode: Mode; scope: Scope; piece: Piece; progress: Progress; onRecord: RecordAnswer; active: boolean; generatedKeys: Set<string>;
 }) {
-  const pool = useMemo(() => scopedPairs(scope), [scope]);
+  const pool = useMemo(() => scopedPairs(scope, piece), [scope, piece]);
   const [started, setStarted] = useState(mode !== 'blitz');
   const [pair, setPair] = useState<Pair | undefined>(() => nextPair(progress, mode === 'review', undefined, pool));
   const [choices, setChoices] = useState<Pair[]>(() => pair ? makeChoices(pair, progress, pool) : []);
@@ -124,34 +124,54 @@ function scopeKey(scope: Scope) {
 }
 
 export default function Training({ progress, onRecord, active, resetEvent, generatedKeys }: {
-  progress: Progress; onRecord: RecordAnswer; active: boolean; resetEvent: { scope: string; serial: number } | null; generatedKeys: Set<string>;
+  progress: Progress; onRecord: RecordAnswer; active: boolean;
+  resetEvent: { scope: string; piece: Piece; serial: number } | null; generatedKeys: Set<string>;
 }) {
+  const [piece, setPiece] = useState<Piece>('corners');
+  const alphabet = lettersFor(piece);
   const [mode, setMode] = useState<Mode>('review');
   const [kind, setKind] = useState<Scope['kind']>('letter');
-  const [from, setFrom] = useState(letters[0].letter);
-  const [to, setTo] = useState(letters[letters.length - 1].letter);
+  const [from, setFrom] = useState(alphabet[0].letter);
+  const [to, setTo] = useState(alphabet[alphabet.length - 1].letter);
   const [sessions, setSessions] = useState<Record<string, SessionSpec>>({
-    ['review:letter:' + letters[0].letter]: { mode: 'review', scope: { kind: 'letter', letter: letters[0].letter }, generation: 0 },
+    ['corners:review:letter:' + alphabet[0].letter]: {
+      mode: 'review', scope: { kind: 'letter', letter: alphabet[0].letter }, piece: 'corners', generation: 0,
+    },
   });
   useEffect(() => {
     if (!resetEvent) return;
-    setSessions(old => Object.fromEntries(Object.entries(old).filter(([, spec]) =>
-      resetEvent.scope !== 'all' && !scopedPairs(spec.scope).some(p => p.l1 === resetEvent.scope))));
+    setSessions(old => Object.fromEntries(Object.entries(old).filter(([, spec]) => {
+      if (spec.piece !== resetEvent.piece) return true;
+      if (resetEvent.scope === 'all') return false;
+      return !scopedPairs(spec.scope, spec.piece).some(p => p.l1 === resetEvent.scope);
+    })));
   }, [resetEvent]);
   const scope: Scope = kind === 'all' ? { kind } : kind === 'letter' ? { kind, letter: from } : { kind, from, to };
-  const key = mode + ':' + scopeKey(scope);
-  const pool = scopedPairs(scope);
+  const key = piece + ':' + mode + ':' + scopeKey(scope);
+  const pool = scopedPairs(scope, piece);
   const ids = new Set(pool.map(p => p.id));
   const attempts = (progress.attempts ?? []).filter(a => ids.has(a.pairId));
   const correct = attempts.filter(a => a.correct).length;
   const slow = [...attempts].sort((a, b) => b.ms - a.ms).slice(0, 5);
 
   function start() {
-    setSessions(old => ({ ...old, [key]: { mode, scope, generation: (old[key]?.generation ?? -1) + 1 } }));
+    setSessions(old => ({ ...old, [key]: { mode, scope, piece, generation: (old[key]?.generation ?? -1) + 1 } }));
+  }
+  function choosePiece(next: Piece) {
+    const nextLetters = lettersFor(next);
+    setPiece(next);
+    setKind('letter');
+    setFrom(nextLetters[0].letter);
+    setTo(nextLetters[nextLetters.length - 1].letter);
   }
   return <section className="practice-layout">
     <div className="panel practice-controls">
       <p className="eyebrow">ТРЕНУВАННЯ</p><h2>Практика</h2>
+      <div className="segmented duo" aria-label="Кути чи ребра">
+        {([{ id: 'corners', label: 'Кути' }, { id: 'edges', label: 'Ребра' }] as const).map(item =>
+          <button className={piece === item.id ? 'active' : ''} aria-pressed={piece === item.id}
+            key={item.id} onClick={() => choosePiece(item.id)}>{item.label}</button>)}
+      </div>
       <div className="segmented" aria-label="Режим практики">
         {([{ id: 'review', label: 'Повторення' }, { id: 'blitz', label: 'Бліц' }, { id: 'reverse', label: 'Реверс' }] as const).map(m =>
           <button className={mode === m.id ? 'active' : ''} aria-pressed={mode === m.id}
@@ -164,16 +184,16 @@ export default function Training({ progress, onRecord, active, resetEvent, gener
       </label>
       {kind !== 'all' && <div className="scope-fields">
         <label className="field-label">{kind === 'range' ? 'Від' : 'Літера'}
-          <select value={from} onChange={e => setFrom(e.target.value)}>{letters.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
+          <select value={from} onChange={e => setFrom(e.target.value)}>{alphabet.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
         </label>
         {kind === 'range' && <label className="field-label">До
-          <select value={to} onChange={e => setTo(e.target.value)}>{letters.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
+          <select value={to} onChange={e => setTo(e.target.value)}>{alphabet.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
         </label>}
       </div>}
     </div>
     <div className="session-area">
       {Object.entries(sessions).map(([id, spec]) => <div hidden={id !== key} key={id + ':' + spec.generation}>
-        <Session mode={spec.mode} scope={spec.scope} progress={progress} onRecord={onRecord}
+        <Session mode={spec.mode} scope={spec.scope} piece={spec.piece} progress={progress} onRecord={onRecord}
           generatedKeys={generatedKeys} active={active && id === key} />
       </div>)}
       {!sessions[key] && <div className="study-card"><h3>Нова сесія</h3><p className="muted">Обрано карток: {pool.length}</p>

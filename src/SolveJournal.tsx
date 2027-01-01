@@ -11,7 +11,7 @@ const scopeLabels: Record<Scope, string> = { edges: 'Ребра', corners: 'Ку
 
 function missingFormulaText(piece: Piece): string {
   return piece === 'edges'
-    ? 'Формулу для ребер ще не додано в базу.'
+    ? 'Формулу не знайдено в базі ребер.'
     : 'Формулу не знайдено в базі.';
 }
 
@@ -20,7 +20,6 @@ function PairFormulaSequence({ piece, rows }: { piece: Piece; rows: PairRow[] })
   const label = piece === 'edges' ? 'ребер' : 'кутів';
   return <details open className="solve-formula-list">
     <summary>Формули по порядку · {label} ({rows.length})</summary>
-    {piece === 'edges' && <p className="muted solve-formula-note">База формул для ребер ще не підключена.</p>}
     <ol className="solve-formula-items">
       {rows.map(row => <li key={row.key + ':' + row.pair}>
         <strong>{row.pair}</strong>
@@ -28,9 +27,7 @@ function PairFormulaSequence({ piece, rows }: { piece: Piece; rows: PairRow[] })
         {row.formula ? <>
           <code className="solve-formula-code">{row.formula}</code>
           {row.algType === 'algorithm' && <span className="solve-alg-tag">алг</span>}
-        </> : <span className="muted solve-formula-missing">
-          {piece === 'edges' ? 'формулу ще не додано' : 'не знайдено'}
-        </span>}
+        </> : <span className="muted solve-formula-missing">не знайдено</span>}
       </li>)}
     </ol>
   </details>;

@@ -1,4 +1,10 @@
-import raw from '../pairs-y2awmo.json';
+import cornersRaw from '../pairs-y2awmo.json';
+import edgesRaw from '../pairs-uf-edges.json';
+
+// Edge source ids are 1..440, same range as corners. Stored ids are shifted so
+// existing corner progress, favorites and images keep working.
+export const EDGE_ID_OFFSET = 100_000;
+export type Piece = 'corners' | 'edges';
 
 export type Mnemonic = {
   slot: number;
@@ -20,10 +26,43 @@ export type Pair = {
   formula: string;
   algType: string;
   mnemonics: Mnemonic[];
+  piece: Piece;
 };
-export const pairs: Pair[] = raw.pairs;
-export const letters = raw.letters;
+export type Letter = { letter: string };
+
+type RawPair = Omit<Pair, 'piece'>;
+
+function catalog(rawPairs: RawPair[], piece: Piece): Pair[] {
+  const shift = piece === 'edges' ? EDGE_ID_OFFSET : 0;
+  return rawPairs.map(pair => ({
+    id: pair.id + shift,
+    pair: pair.pair,
+    slug: pair.slug,
+    l1: pair.l1,
+    l2: pair.l2,
+    s1: pair.s1,
+    s2: pair.s2,
+    formula: pair.formula,
+    algType: pair.algType,
+    mnemonics: pair.mnemonics,
+    piece,
+  }));
+}
+
+export const cornerPairs = catalog(cornersRaw.pairs as RawPair[], 'corners');
+export const edgePairs = catalog(edgesRaw.pairs as RawPair[], 'edges');
+export const pairs: Pair[] = [...cornerPairs, ...edgePairs];
+export const cornerLetters = cornersRaw.letters as Letter[];
+export const edgeLetters = edgesRaw.letters as Letter[];
+/** Corner alphabet. Prefer lettersFor() when the screen can show edges. */
+export const letters = cornerLetters;
 export const pairById = new Map(pairs.map(pair => [pair.id, pair]));
+export function lettersFor(piece: Piece): Letter[] {
+  return piece === 'edges' ? edgeLetters : cornerLetters;
+}
+export function pairsFor(piece: Piece): Pair[] {
+  return piece === 'edges' ? edgePairs : cornerPairs;
+}
 export type Progress = {
   version: 1;
   favorites: Record<string, number>;
@@ -49,8 +88,13 @@ export function customMnemonic(pair: Pair, text: string, slot: number): Mnemonic
 export function allMnemonics(pair: Pair, progress: Progress): Mnemonic[] {
   return [...pair.mnemonics, ...(progress.custom?.[pair.id] ?? [])];
 }
-export function resetProgress(progress: Progress, scope: string): Progress {
-  const keep = (id: number) => scope !== 'all' && pairById.get(id)?.l1 !== scope;
+export function resetProgress(progress: Progress, scope: string, piece?: Piece): Progress {
+  const keep = (id: number) => {
+    const pair = pairById.get(id);
+    if (!pair) return true;
+    if (piece && pair.piece !== piece) return true;
+    return scope !== 'all' && pair.l1 !== scope;
+  };
   return {
     ...progress,
     reviews: Object.fromEntries(Object.entries(progress.reviews ?? {}).filter(([id]) => keep(Number(id)))),

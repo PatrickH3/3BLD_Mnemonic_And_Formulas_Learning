@@ -93,9 +93,50 @@ def validate(path: Path) -> None:
     )
 
 
+def validate_edges(path: Path) -> None:
+    if not path.is_file():
+        raise AssertionError(f"Missing data file: {path}")
+    with path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+    assert set(data.keys()) == {"meta", "edges", "letters", "pairs"}, f"Unexpected edge keys: {list(data.keys())}"
+    letters = data["letters"]
+    pairs = data["pairs"]
+    assert len(data["edges"]) == 12, f"Expected 12 edge pieces, got {len(data['edges'])}"
+    assert len(letters) == 22, f"Expected 22 edge letters, got {len(letters)}"
+    assert len(pairs) == 440, f"Expected 440 edge pairs, got {len(pairs)}"
+    ids = [p["id"] for p in pairs]
+    slugs = [p["slug"] for p in pairs]
+    names = [p["pair"] for p in pairs]
+    assert len(set(ids)) == 440 and min(ids) == 1 and max(ids) == 440, "Edge IDs must be unique 1..440"
+    assert len(set(slugs)) == 440 and len(set(names)) == 440, "Duplicate edge slugs or pair names"
+    total = 0
+    for letter_obj in letters:
+        cnt = sum(1 for p in pairs if p["l1"] == letter_obj["letter"])
+        assert cnt == letter_obj["pairCount"] == 20, f"Edge letter {letter_obj['letter']} has {cnt} pairs"
+        total += cnt
+    assert total == 440
+    mnemonics = 0
+    for p in pairs:
+        expected = 3 if p["pair"] == "УШ" else 4
+        assert len(p["mnemonics"]) == expected, f"{p['pair']} has {len(p['mnemonics'])} mnemonics"
+        assert p["formula"].strip() and p["slug"].isascii(), f"Bad formula or slug for {p['pair']}"
+        assert "images/" in p["collageImage"] and p["collageImage"].isascii()
+        for m in p["mnemonics"]:
+            hi = m["highlightIndices"]
+            text = m["text"]
+            assert len(hi) == 2 and 0 <= hi[0] < hi[1] < len(text), f"Bad highlights for {p['pair']}: {text!r}"
+            folded = text.casefold()
+            assert folded[hi[0]] == p["l1"].casefold(), f"First letter mismatch {p['pair']}: {text!r}"
+            assert folded[hi[1]] == p["l2"].casefold(), f"Second letter mismatch {p['pair']}: {text!r}"
+            mnemonics += 1
+    assert mnemonics == 1759, f"Expected 1759 edge mnemonics, got {mnemonics}"
+    print(f"OK edges: 22 letters, 440 pairs, {mnemonics} mnemonics.")
+
+
 if __name__ == "__main__":
     try:
         validate(DATA_PATH)
+        validate_edges(DATA_PATH.parent / "pairs-uf-edges.json")
     except AssertionError as exc:
         print(f"VALIDATION FAILED: {exc}", file=sys.stderr)
         raise SystemExit(1)

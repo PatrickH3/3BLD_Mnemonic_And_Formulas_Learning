@@ -69,6 +69,7 @@ input, select { min-width: 0; border: 1px solid #40536b; border-radius: 10px; ba
 .practice-controls { display: grid; gap: 12px; }
 .practice-controls h2 { margin: 0; }
 .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; border: 1px solid var(--line); border-radius: 13px; background: #101925; padding: 4px; }
+.segmented.duo { grid-template-columns: 1fr 1fr; margin-bottom: 10px; }
 .segmented button { padding: 9px 4px; font-size: .9rem; }
 .scope-fields { display: flex; gap: 10px; }
 .scope-fields > * { flex: 1; }

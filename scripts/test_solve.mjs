@@ -19,6 +19,9 @@ try {
   assert.ok(rows[0].options.length > 0 && rows[0].options.length <= 4);
   assert.equal(log.pairRows('edges', 'АБ', progress, { 'edges:0': 'слово' })[0].selected, 'слово');
   assert.equal(log.pairRows('edges', 'АБ', progress, {})[0].formula, undefined);
+  const edgeRows = log.pairRows('edges', 'АВ', progress, {});
+  assert.equal(edgeRows[0].formula, '[R2 U\' : [S, R2]]');
+  assert.ok(edgeRows[0].options.length > 0);
   const sampleCorners = log.pairRows('corners', 'ЧМДОСА', progress, {});
   assert.deepEqual(sampleCorners.map(r => r.pair), ['ЧМ', 'ДО', 'СА']);
   assert.ok(sampleCorners.every(r => typeof r.formula === 'string' && r.formula.length > 0 && r.algType === 'commutator'));
