@@ -1,0 +1,166 @@
+import { useEffect, useMemo, useState } from 'react';
+import { allMnemonics, pairsFor, type Mnemonic, type Progress } from '../model';
+import { chosenMnemonic } from '../studyLogic';
+import { LetterFace, PairMark } from '../stickers';
+import { scrambleCube, type Move } from './cube';
+import { solveBlind, type BlindPair, type BlindSolution, type Oriented } from './blindTrace';
+
+export function BlindSheet({ moves, progress, onFavorite, onClose }: {
+  moves: Move[];
+  progress: Progress;
+  onFavorite: (pairId: number, slot: number) => void;
+  onClose: () => void;
+}) {
+  const result = useMemo(() => {
+    try {
+      return { ok: true as const, solution: solveBlind(scrambleCube(moves)) };
+    } catch (error) {
+      return { ok: false as const, message: error instanceof Error ? error.message : 'Не вдалося розібрати скрамбл.' };
+    }
+  }, [moves]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return <div className="bld-backdrop" onClick={onClose}>
+    <div className="bld-sheet" role="dialog" aria-modal="true" aria-labelledby="bld-title" onClick={event => event.stopPropagation()}>
+      <header className="bld-head">
+        <div>
+          <p className="eyebrow">3-style</p>
+          <h2 id="bld-title">Blind Solution</h2>
+        </div>
+        <button type="button" className="outline" onClick={onClose}>Закрити</button>
+      </header>
+      {result.ok
+        ? <SolutionView solution={result.solution} progress={progress} onFavorite={onFavorite} />
+        : <p className="bld-note">{result.message}</p>}
+    </div>
+  </div>;
+}
+
+function SolutionView({ solution, progress, onFavorite }: {
+  solution: BlindSolution;
+  progress: Progress;
+  onFavorite: (pairId: number, slot: number) => void;
+}) {
+  return <>
+    <PieceBlock title="Ребра (UF)" piece="edges" buffer="UF" pairs={solution.edges} parityLabel={solution.parity ? 'Паритет → UR' : ''} progress={progress} onFavorite={onFavorite} />
+    <PieceBlock title="Кути (UFR)" piece="corners" buffer="UFR" pairs={solution.corners} parityLabel={solution.parity ? 'Паритет → UBR' : ''} progress={progress} onFavorite={onFavorite} />
+    {solution.parity && <section className="bld-block">
+      <h3>Паритет</h3>
+      <p className="bld-sub">Jb-perm (лямбда)</p>
+      <code className="bld-formula">{solution.parityAlg}</code>
+    </section>}
+    {(solution.flips.length > 0 || solution.twists.length > 0) && <section className="bld-block">
+      <h3>Фліпи / Твісти</h3>
+      <ul className="bld-orient">
+        {solution.flips.map(item => <li key={`flip-${item.slot}`}>{orientLabel(item)}</li>)}
+        {solution.twists.map(item => <li key={`twist-${item.slot}`}>{orientLabel(item)}</li>)}
+      </ul>
+    </section>}
+  </>;
+}
+
+function PieceBlock({ title, piece, buffer, pairs, parityLabel, progress, onFavorite }: {
+  title: string;
+  piece: 'edges' | 'corners';
+  buffer: string;
+  pairs: BlindPair[];
+  parityLabel: string;
+  progress: Progress;
+  onFavorite: (pairId: number, slot: number) => void;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
+  const catalog = useMemo(() => new Map(pairsFor(piece).map(item => [item.pair, item])), [piece]);
+  const rows = pairs.map(pair => {
+    const letters = pair.letters.length >= 2 ? pair.letters.slice(0, 2) : '';
+    const found = letters ? catalog.get(letters) : undefined;
+    const options = found ? allMnemonics(found, progress) : [];
+    const chosen = found && options.length > 0 ? chosenMnemonic(found, progress) : undefined;
+    const saved = found ? progress.favorites[found.id] !== undefined : false;
+    return { pair, letters, found, options, chosen, saved };
+  });
+  const opened = open === null ? undefined : rows[open];
+  return <section className="bld-block">
+    <div className="bld-block-head">
+      <h3>{title}</h3>
+      {parityLabel && <span className="bld-badge">{parityLabel}</span>}
+    </div>
+    {rows.length === 0 && <span className="muted">Немає цілей</span>}
+    {rows.length > 0 && <>
+      <div className="bld-letters">
+        {rows.map((row, index) => <span className="bld-letter" key={`${row.pair.letters}-${index}`}>
+          {index > 0 && <span className="bld-dot">·</span>}
+          {row.found && row.options.length > 0 ? <button type="button" className="bld-pair-hit" aria-expanded={open === index}
+            onClick={() => setOpen(open === index ? null : index)}>
+            <PairMark piece={piece} text={row.letters} size="compact" star={row.saved} />
+          </button> : row.letters
+            ? <PairMark piece={piece} text={row.letters} size="compact" />
+            : <LetterFace piece={piece} letter={row.pair.letters || '?'} />}
+        </span>)}
+      </div>
+      <div className="bld-wordline">
+        {rows.map((row, index) => <span className="bld-letter" key={`word-${row.pair.letters}-${index}`}>
+          {index > 0 && <span className="bld-dot">·</span>}
+          {row.chosen && row.found ? <button type="button" className={row.saved ? 'bld-picked fav' : 'bld-picked'}
+            onClick={() => setOpen(open === index ? null : index)}>{row.chosen.text}</button>
+            : <span className="muted">—</span>}
+        </span>)}
+      </div>
+      {opened?.found && <Picker pairId={opened.found.id} options={opened.options}
+        selected={progress.favorites[opened.found.id]} onFavorite={onFavorite} onDone={() => setOpen(null)} />}
+    </>}
+    <div className="bld-cards">
+      {pairs.map((pair, index) => <article className="bld-card" key={`${pair.letters}-${pair.stickers.join('-')}-${index}`}>
+        <div className="bld-card-top">
+          {pair.letters.length >= 2
+            ? <PairMark piece={piece} text={pair.letters.slice(0, 2)} size="large" />
+            : <LetterFace piece={piece} letter={pair.letters || '?'} />}
+          <p className="bld-cycle">{cycleText(buffer, pair)}</p>
+          {pair.cycleBreak && <span className="bld-badge">cycle break</span>}
+          {pair.parity && <span className="bld-badge">parity</span>}
+        </div>
+        {pair.mnemonics.length > 0 && <ul className="bld-words">
+          {pair.mnemonics.map((word, wordIndex) => <li key={`${word}-${wordIndex}`}>{word}</li>)}
+        </ul>}
+        {pair.formula
+          ? <code className="bld-formula">{pair.formula}</code>
+          : <p className="bld-missing">{pair.note || 'Формули для цієї пари немає.'}</p>}
+        {pair.formula && pair.note && <p className="bld-note">{pair.note}</p>}
+      </article>)}
+    </div>
+  </section>;
+}
+
+function Picker({ pairId, options, selected, onFavorite, onDone }: {
+  pairId: number;
+  options: Mnemonic[];
+  selected: number | undefined;
+  onFavorite: (pairId: number, slot: number) => void;
+  onDone: () => void;
+}) {
+  return <div className="bld-pick">
+    {options.map(mnemonic => <button type="button" key={mnemonic.slot}
+      className={selected === mnemonic.slot ? 'bld-choice on' : 'bld-choice'}
+      onClick={() => { onFavorite(pairId, mnemonic.slot); onDone(); }}>
+      {mnemonic.text}
+    </button>)}
+  </div>;
+}
+
+function cycleText(buffer: string, pair: BlindPair): string {
+  const [first, second] = pair.stickers;
+  if (first && second) return `${buffer} → ${first} → ${second}`;
+  return first ?? buffer;
+}
+
+function orientLabel(item: Oriented): string {
+  if (item.turn === 'flip') return `Ребро ${item.slot} (${item.stickers.join(' / ')}) перевернуте`;
+  const way = item.turn === 'CW' ? 'за годинниковою' : 'проти годинникової';
+  return `Кут ${item.slot} (${item.stickers.join(' / ')}) — ${item.turn}, ${way}`;
+}

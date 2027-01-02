@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import SolveLog from './SolveJournal';
 import { loadSolves, parseSolves, replaceSolves } from './solveLog';
 import type { Piece as SolvePiece } from './solveLog';
@@ -11,6 +11,8 @@ import { schedule } from './studyLogic';
 import { imagePrompt } from './geminiImages';
 import { generateCloudflareImage } from './cloudflareImages';
 import { deleteImage, exportImages, imageKey, imageKeys, parseImages, replaceImages, saveImage } from './imageStore';
+import { LetterFace, MarkedText, PairMark, letterStyle, lettersByColor } from './stickers';
+import TimerScreen from './timer/TimerScreen';
 
 const secretsKey = 'ufr-3style-secrets-v1';
 function loadSecrets(): { apiKey: string; cloudAccount: string; cloudToken: string } {
@@ -23,14 +25,6 @@ function loadSecrets(): { apiKey: string; cloudAccount: string; cloudToken: stri
   } catch {
     return { apiKey: '', cloudAccount: '', cloudToken: '' };
   }
-}
-
-function Highlight({ mnemonic }: { mnemonic: Mnemonic }) {
-  return <>{Array.from(mnemonic.text).map((char, index) =>
-    mnemonic.highlightIndices.includes(index)
-      ? <strong className={index === mnemonic.highlightIndices[0] ? 'first-mark' : 'second-mark'} key={index}>{char}</strong>
-      : <span key={index}>{char}</span>
-  )}</>;
 }
 
 function AddMnemonic({ pair, options, onAdd }: { pair: Pair; options: Mnemonic[]; onAdd: (m: Mnemonic) => void }) {
@@ -52,7 +46,7 @@ function AddMnemonic({ pair, options, onAdd }: { pair: Pair; options: Mnemonic[]
     </label>
     <button className="primary" type="submit">＋ Додати</button>
     {error && <p className="field-error" role="alert">{error}</p>}
-    <p className="muted">Літери «{pair.l1}» і «{pair.l2}» мають бути у слові в цьому порядку.</p>
+    <p className="muted">Літери <LetterFace piece={pair.piece} letter={pair.l1} /> і <LetterFace piece={pair.piece} letter={pair.l2} /> мають бути у слові в цьому порядку.</p>
   </form>;
 }
 
@@ -67,7 +61,10 @@ export default function App() {
     return saved?.l1 ?? lettersFor(saved?.piece ?? 'corners')[0].letter;
   });
   const [selectedId, setSelectedId] = useState<number | null>(progress.lastPairId);
-  const [screen, setScreen] = useState<'learn' | 'training' | 'solves' | 'settings'>('learn');
+  const [screen, setScreen] = useState<'timer' | 'learn' | 'training' | 'solves' | 'settings'>('timer');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [byColor, setByColor] = useState(false);
   const [notice, setNotice] = useState('');
   const [resetPiece, setResetPiece] = useState<Piece>('corners');
   const [resetScope, setResetScope] = useState('all');
@@ -84,6 +81,19 @@ export default function App() {
   const [imageFeedback, setImageFeedback] = useState<{ key: string; message: string; error: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const alphabet = lettersFor(piece);
+  const onTimerRunning = useCallback((running: boolean) => setTimerRunning(running), []);
+  const sections = [
+    { id: 'timer', label: 'Таймер' },
+    { id: 'learn', label: 'Навчання' },
+    { id: 'training', label: 'Практика' },
+    { id: 'solves', label: 'Журнал 3BLD' },
+    { id: 'settings', label: 'Налаштування' },
+  ] as const;
+  function openSection(id: typeof sections[number]['id']) {
+    setScreen(id);
+    setMenuOpen(false);
+    setNotice('');
+  }
   const resetLetters = lettersFor(resetPiece);
   const visiblePairs = pairsFor(piece).filter(pair => pair.l1 === letter);
   const selected = visiblePairs.find(pair => pair.id === selectedId) ?? visiblePairs[0];
@@ -138,6 +148,9 @@ export default function App() {
       else favorites[selected.id] = slot;
       return { ...old, favorites, lastPairId: selected.id };
     });
+  }
+  function setFavorite(id: number, slot: number) {
+    setProgress(old => ({ ...old, favorites: { ...old.favorites, [id]: slot }, lastPairId: id }));
   }
   function addCustom(m: Mnemonic) {
     if (!selected) return;
@@ -253,23 +266,27 @@ export default function App() {
     }
   }
 
-  return <main className="shell">
-    <header className="topbar">
-      <div><p className="eyebrow">КУБИК РУБІКА · 3×3</p><h1>UFR 3-Style</h1></div>
-      <nav className="main-nav" aria-label="Розділи">
-        {([{ id: 'learn', label: 'Навчання' }, { id: 'training', label: 'Практика' }, { id: 'solves', label: 'Скрамбли' }] as const).map(item =>
-          <button key={item.id} className={screen === item.id ? 'nav-item active' : 'nav-item'}
-            aria-current={screen === item.id ? 'page' : undefined} onClick={() => { setScreen(item.id); setNotice(''); }}>{item.label}</button>)}
-        <button className={screen === 'settings' ? 'gear active' : 'gear'} aria-label="Налаштування"
-          title="Налаштування" onClick={() => { setScreen('settings'); setNotice(''); }}>
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
-            <path d="m9.8 3-.5 2.2-1.7 1-2.2-.7-2.1 3.6 1.7 1.5v2l-1.7 1.5 2.1 3.6 2.2-.7 1.7 1 .5 2.2h4.4l.5-2.2 1.7-1 2.2.7 2.1-3.6-1.7-1.5v-2l1.7-1.5-2.1-3.6-2.2.7-1.7-1-.5-2.2Z" />
-          </svg>
-        </button>
+  return <main className={screen === 'timer' && timerRunning ? 'shell timer-focus' : 'shell'}>
+    {!(screen === 'timer' && timerRunning) && <header className="topbar">
+      <button type="button" className="menu-button" aria-label="Меню" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
+      <div>
+        <p className="eyebrow">КУБИК РУБІКА · 3×3</p>
+        <h1>{screen === 'timer' ? 'Таймер' : 'UFR 3-Style'}</h1>
+        <a className="version-link" href="/UFR-3-Style-Trainer-1.1.apk" download="UFR-3-Style-Trainer-1.1.apk">Завантажити версію 1.1</a>
+      </div>
+    </header>}
+    {menuOpen && <div className="drawer-backdrop" onClick={() => setMenuOpen(false)}>
+      <nav className="drawer" aria-label="Розділи" onClick={event => event.stopPropagation()}>
+        {sections.map(item => <button key={item.id} type="button" className={screen === item.id ? 'nav-item drawer-item active' : 'nav-item drawer-item'}
+          aria-current={screen === item.id ? 'page' : undefined} onClick={() => openSection(item.id)}>{item.label}</button>)}
       </nav>
-    </header>
+    </div>}
     {notice && <p className="notice" role="status">{notice}</p>}
+    <div hidden={screen !== 'timer'}><TimerScreen enabled={screen === 'timer'} onRunning={onTimerRunning} progress={progress} onFavorite={setFavorite} /></div>
     <div hidden={screen !== 'solves'}><SolveLog key={trainingVersion} progress={progress} apiKey={apiKey}
       cloudAccount={cloudAccount} cloudToken={cloudToken} onAddWord={addSolveWord} openSettings={() => { setScreen('settings'); setNotice(''); }} /></div>
     <div hidden={screen !== 'training'}><Training key={trainingVersion} progress={progress} onRecord={recordAnswer} generatedKeys={generatedKeys}
@@ -320,7 +337,7 @@ export default function App() {
         <p>Видаляє розклад і статистику вибраних карток. Улюблені та власні слова залишаються.</p>
         <button className="outline danger" onClick={resetReviews}>Скинути прогрес</button>
       </div>
-      <button className="text-button" onClick={() => setScreen('learn')}>← До навчання</button>
+      <button className="text-button" onClick={() => openSection('timer')}>← До таймера</button>
     </section> : screen === 'learn' ? <>
       <section className="panel">
         <p className="eyebrow">01 · ВИБІР</p>
@@ -331,25 +348,36 @@ export default function App() {
               onClick={() => choosePiece(item.id)}>{item.label}</button>)}
         </div>
         <p className="muted">{piece === 'edges' ? 'Буфер UF · 440 пар' : 'Буфер UFR · 378 пар'}</p>
-        <h2>Перша літера</h2>
-        <div className="letter-grid" aria-label="Перша літера">
-          {alphabet.map(item => <button key={item.letter} className={letter === item.letter ? 'chip active' : 'chip'}
-            aria-pressed={letter === item.letter} onClick={() => chooseLetter(item.letter)}>{item.letter}</button>)}
+        <div className="detail-heading">
+          <h2>Перша літера</h2>
+          <button type="button" className="outline" aria-pressed={byColor} onClick={() => setByColor(value => !value)}>
+            {byColor ? 'За порядком' : 'За кольором'}
+          </button>
         </div>
+        {byColor ? <div className="letter-rows" aria-label="Перша літера">
+          {lettersByColor(piece, alphabet).map(row => <div className="letter-row" key={row[0].letter}>
+            {row.map(item => <button key={item.letter} className={letter === item.letter ? 'chip swatch active' : 'chip swatch'}
+              style={letterStyle(piece, item.letter)} aria-pressed={letter === item.letter}
+              onClick={() => chooseLetter(item.letter)}>{item.letter}</button>)}
+          </div>)}
+        </div> : <div className="letter-grid" aria-label="Перша літера">
+          {alphabet.map(item => <button key={item.letter} className={letter === item.letter ? 'chip swatch active' : 'chip swatch'}
+            style={letterStyle(piece, item.letter)} aria-pressed={letter === item.letter} onClick={() => chooseLetter(item.letter)}>{item.letter}</button>)}
+        </div>}
       </section>
       <section className="panel">
         <p className="eyebrow">02 · ПАРИ</p>
-        <h2>Пари з «{letter}»</h2>
+        <h2 className="with-swatch">Пари з <LetterFace piece={piece} letter={letter} /></h2>
         <div className="pair-grid">
-          {visiblePairs.map(pair => <button key={pair.id} className={selected?.id === pair.id ? 'chip active' : 'chip'}
+          {visiblePairs.map(pair => <button key={pair.id} className={selected?.id === pair.id ? 'chip pair-chip active' : 'chip pair-chip'}
             aria-pressed={selected?.id === pair.id} onClick={() => choosePair(pair.id)}>
-            {pair.pair}{progress.favorites[pair.id] ? ' ★' : ''}
+            <PairMark piece={piece} text={pair.pair} star={progress.favorites[pair.id] !== undefined} />
           </button>)}
         </div>
       </section>
       {selected && <section className="panel detail">
         <p className="eyebrow">03 · МНЕМОНІКИ</p>
-        <div className="detail-heading"><h2>{selected.pair}</h2><span className="badge">{selected.algType === 'algorithm' ? 'Алгоритм' : 'Комутатор'}</span></div>
+        <div className="detail-heading"><h2><PairMark piece={selected.piece} text={selected.pair} size="large" /></h2><span className="badge">{selected.algType === 'algorithm' ? 'Алгоритм' : 'Комутатор'}</span></div>
         <p className="formula">{selected.formula}</p>
         {imageMessage && <p className="notice" role="status">{imageMessage}</p>}
         <div className="cards">
@@ -357,7 +385,7 @@ export default function App() {
             <MnemonicImage mnemonic={m} pairId={selected.id} generated={generatedKeys.has(imageKey(selected.id, m.slot))} />
             <div className="card-body">
               <p className="kind">{m.kind === 'custom' ? 'Власна' : m.kind === 'character' ? 'Персонаж' : 'Слово'}</p>
-              <h3><Highlight mnemonic={m} /></h3>
+              <h3><MarkedText piece={selected.piece} l1={selected.l1} l2={selected.l2} text={m.text} marks={m.highlightIndices} /></h3>
               {m.description && <p className="description">{m.description}</p>}
               <button className="favorite" aria-pressed={progress.favorites[selected.id] === m.slot}
                 onClick={() => favorite(m.slot)}>

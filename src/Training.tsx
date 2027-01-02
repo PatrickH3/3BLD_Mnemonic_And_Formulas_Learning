@@ -5,6 +5,7 @@ import { chosenMnemonic, duePairs, makeChoices, nextPair, scopedPairs, shuffle }
 import type { Scope } from './studyLogic';
 import MnemonicImage from './MnemonicImage';
 import { imageKey } from './imageStore';
+import { MarkedText, PairMark, paintFor } from './stickers';
 
 type Mode = 'blitz' | 'review' | 'reverse';
 type RecordAnswer = (answer: Attempt, quality: number) => void;
@@ -93,14 +94,16 @@ function Session({ mode, scope, piece, progress, onRecord, active, generatedKeys
       {mode === 'blitz' && <strong>{remaining} с</strong>}</div>
     <div className="card-prompt">
       <p className="eyebrow">{mode === 'reverse' ? 'ЯКА ЦЕ ПАРА?' : 'ПАРА'}</p>
-      <h3 className="prompt">{mode === 'reverse' ? mnemonic.text : pair.pair}</h3>
+      <h3 className="prompt">{mode === 'reverse'
+        ? <MarkedText piece={pair.piece} l1={pair.l1} l2={pair.l2} text={mnemonic.text} marks={mnemonic.highlightIndices} />
+        : <PairMark piece={pair.piece} text={pair.pair} size="large" />}</h3>
     </div>
     {mode === 'review' ? <>
       {!revealed ? <button className="primary" onClick={() => setRevealed(true)}>Показати мнемоніку</button> : <>
         <div className="review-answer">
           {(mnemonic.image || generatedKeys.has(imageKey(pair.id, mnemonic.slot))) &&
             <MnemonicImage mnemonic={mnemonic} pairId={pair.id} generated={generatedKeys.has(imageKey(pair.id, mnemonic.slot))} />}
-          <h3>{mnemonic.text}</h3>
+          <h3><MarkedText piece={pair.piece} l1={pair.l1} l2={pair.l2} text={mnemonic.text} marks={mnemonic.highlightIndices} /></h3>
           <p className="formula">{pair.formula}</p>
         </div>
         {!feedback && <div className="rating-row">
@@ -109,12 +112,14 @@ function Session({ mode, scope, piece, progress, onRecord, active, generatedKeys
         </div>}
       </>}
     </> : <div className="choice-list">
-      {choices.map(choice => <button className="chip" key={choice.id} disabled={!!feedback}
+      {choices.map(choice => <button className={mode === 'reverse' ? 'chip pair-chip' : 'chip'} key={choice.id} disabled={!!feedback}
         onClick={() => answer(choice.id === pair.id, choice.id === pair.id ? 5 : 0)}>
-        {mode === 'reverse' ? choice.pair : chosenMnemonic(choice, progress).text}
+        {mode === 'reverse'
+          ? <PairMark piece={choice.piece} text={choice.pair} />
+          : <MarkedText piece={choice.piece} l1={choice.l1} l2={choice.l2} text={chosenMnemonic(choice, progress).text} marks={chosenMnemonic(choice, progress).highlightIndices} />}
       </button>)}
     </div>}
-    {feedback && <><p role="status" className="muted">{feedback} {mnemonic.text} · {pair.pair}</p>
+    {feedback && <><p role="status" className="muted">{feedback} {mnemonic.text} · <PairMark piece={pair.piece} text={pair.pair} size="compact" /></p>
       <button className="primary" onClick={advance}>Далі →</button></>}
   </div>;
 }
@@ -184,10 +189,10 @@ export default function Training({ progress, onRecord, active, resetEvent, gener
       </label>
       {kind !== 'all' && <div className="scope-fields">
         <label className="field-label">{kind === 'range' ? 'Від' : 'Літера'}
-          <select value={from} onChange={e => setFrom(e.target.value)}>{alphabet.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
+          <select value={from} onChange={e => setFrom(e.target.value)} style={{ color: paintFor(piece, from).ink, borderColor: paintFor(piece, from).bg }}>{alphabet.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
         </label>
         {kind === 'range' && <label className="field-label">До
-          <select value={to} onChange={e => setTo(e.target.value)}>{alphabet.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
+          <select value={to} onChange={e => setTo(e.target.value)} style={{ color: paintFor(piece, to).ink, borderColor: paintFor(piece, to).bg }}>{alphabet.map(l => <option key={l.letter}>{l.letter}</option>)}</select>
         </label>}
       </div>}
     </div>

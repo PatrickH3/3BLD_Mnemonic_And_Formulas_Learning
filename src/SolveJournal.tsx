@@ -4,6 +4,7 @@ import { deleteSolve, loadSolves, newSolve, pairRows, parsePairs, saveSolve, sto
 import type { PairRow, Piece, Scope, Solve, Story } from './solveLog';
 import { generateStories, storyImagePrompt } from './solveGemini';
 import { generateCloudflareImage } from './cloudflareImages';
+import { MarkedText, PairMark } from './stickers';
 
 type Props = { progress: Progress; apiKey: string; cloudAccount: string; cloudToken: string; openSettings: () => void;
   onAddWord: (piece: Piece, pair: string, word: string) => void };
@@ -22,7 +23,7 @@ function PairFormulaSequence({ piece, rows }: { piece: Piece; rows: PairRow[] })
     <summary>Формули по порядку · {label} ({rows.length})</summary>
     <ol className="solve-formula-items">
       {rows.map(row => <li key={row.key + ':' + row.pair}>
-        <strong>{row.pair}</strong>
+        <PairMark piece={piece} text={row.pair} size="compact" />
         <span className="solve-formula-sep" aria-hidden="true">—</span>
         {row.formula ? <>
           <code className="solve-formula-code">{row.formula}</code>
@@ -39,12 +40,20 @@ function PairWordPicker({ piece, row, custom, onChoose, onAdd }: {
   const [word, setWord] = useState('');
   const [error, setError] = useState('');
   return <div className="solve-pair">
-    <strong>{row.pair}</strong>
+    <PairMark piece={piece} text={row.pair} size="compact" />
     <div className="solve-pair-words">
       <div className="solve-options">{row.options.map(option =>
         <button type="button" key={option} className={row.selected === option ? 'chip active' : 'chip'}
           aria-pressed={row.selected === option} onClick={() => onChoose(option)}>
-          {option}{custom.includes(option) ? ' · власне' : ''}
+          <MarkedText piece={piece} l1={Array.from(row.pair)[0] ?? ''} l2={Array.from(row.pair)[1] ?? ''} text={option}
+            marks={(() => {
+              const chars = Array.from(option);
+              const [l1, l2] = Array.from(row.pair);
+              const first = chars.findIndex(c => c.toLocaleUpperCase('uk') === l1);
+              const second = chars.findIndex((c, i) => i > first && c.toLocaleUpperCase('uk') === l2);
+              return first < 0 || second < 0 ? [] : [first, second];
+            })()} />
+          {custom.includes(option) ? ' · власне' : ''}
         </button>)}</div>
       {!row.options.length && <p className="muted">Додайте слово для цієї пари.</p>}
       <details className="prompt-editor">

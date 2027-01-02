@@ -28,7 +28,7 @@ export type Pair = {
   mnemonics: Mnemonic[];
   piece: Piece;
 };
-export type Letter = { letter: string };
+export type Letter = { letter: string; sticker: string };
 
 type RawPair = Omit<Pair, 'piece'>;
 
