@@ -17,9 +17,9 @@ Offline Ukrainian 3-Style trainer for 3x3 blind, plus a speedcube timer. The hom
 
 Timer solves, including a snapshot of `solveBlind` at the moment of stop, live in `localStorage` key `ufr-3style-timer-v1` (version 2) through [src/timer/solveStore.ts](src/timer/solveStore.ts). Version 1 records without `blind` still load. Penalty edits and deletes go through that store so the journal and the timer stay in sync. Do not write this list from a second `useState`.
 
-Scramble controls sit between the clock and the cube net: new, copy, previous, next. History is a cursor over generated scrambles, not a one-way stack. A stopped solve appends a fresh scramble and keeps the solved one one step back.
+The timer home screen is a graphite deck (`#0A0C0E` / `#13171B`, brass `#C8B273`). Header: menu, scramble, journal shortcut. Digits stay above a bottom deck with tabs Керування, Розгортка, Розбір. While `running`, hide the header and the deck. Розбір is two compact lines per piece; the full cards stay in the Blind Solution sheet.
 
-In Blind Solution, tapping a mnemonic on the pair card calls `setFavorite` for that pair id. That is the same `progress.favorites` map as Learn.
+In Blind Solution, tapping a mnemonic toggles that word in `progress.favorites[pairId]`, which is a `string[]`. Several words on one pair can stay starred. A legacy backup still stores one slot number or one word; `parseProgress` turns it into `[word]`. Corner ids `1..378` and edge ids `100001..100440` stay separate keys. Do not key favorites by the Cyrillic pair alone. Summary rows show every starred word, joined by a comma, or the first mnemonic when none is starred.
 
 Android debug build is **1.1** (`versionCode` 2) in [android/app/build.gradle](android/app/build.gradle). The web shell links to `public/UFR-3-Style-Trainer-1.1.apk`. A fresh installable file is also produced by the **Android Debug APK** workflow; its artifact is `app-debug-apk`.
 
@@ -31,7 +31,7 @@ Android debug build is **1.1** (`versionCode` 2) in [android/app/build.gradle](a
 - [src/timer/cube.ts](src/timer/cube.ts) — Kociemba facelets, order U R F D L B. `next[dest] = cur[src]`.
 - Solves live in `localStorage` key `ufr-3style-timer-v1`. That store is separate from trainer progress. Do not merge them.
 
-While the timer is `holding`, `ready` or `running`, the blind button is hidden and the header hides. Opening the blind sheet sets `enabled` to false so Space and pointer events do not start a solve.
+While the timer is `holding`, `ready` or `running`, the BLD button is hidden. The header and the deck hide only while `running`. Opening the blind sheet sets `enabled` to false so Space and pointer events do not start a solve.
 
 ## Blind solution (3-style, no pseudo-swap while tracing)
 
@@ -42,7 +42,7 @@ Button **Blind Solution** on the timer opens [src/timer/BlindSheet.tsx](src/time
 | Edges | UF | `U8` | UR |
 | Corners | UFR | `U9` | UBR |
 
-Edges and corners are traced separately. The sheet shows a letter-pair row and, under it, one mnemonic word per pair. A saved favorite wins; otherwise the first mnemonic is shown. Tapping a pair uses the same favorites map as Learn (`progress.favorites`, `setFavorite`). Parity, when present, is the J-b perm (lambda): `R U R' F' R U R' U' R' F R2 U' R' U'`. Flips and twists are a separate block.
+Edges and corners are traced separately. The sheet shows a letter-pair row and, under it, the starred words for each pair (or the first mnemonic). Tapping a word toggles it without clearing the other stars on that pair. Parity, when present, is the J-b perm (lambda): `R U R' F' R U R' U' R' F R2 U' R' U'`. Flips and twists are a separate block.
 
 Six edge pairs in the JSON do not follow `UF → s1 → s2`. They are listed in `KNOWN_EDGE_FORMULA_MISMATCHES` (`БЧ`, `ПЖ`, `СЖ`, `ТЖ`, `ТП`, `ХЗ`). Do not "fix" the global direction to match them.
 

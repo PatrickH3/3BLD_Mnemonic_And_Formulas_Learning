@@ -1,4 +1,4 @@
-import { allMnemonics, lettersFor, pairsFor } from './model';
+import { allMnemonics, favoriteWords, lettersFor, pairsFor } from './model';
 import type { Pair, Piece, Progress, Review } from './model';
 
 const DAY = 86_400_000;
@@ -42,7 +42,8 @@ export function nextPair(progress: Progress, review: boolean, previous?: number,
 }
 export function chosenMnemonic(pair: Pair, progress: Progress) {
   const options = allMnemonics(pair, progress);
-  return options.find(m => m.slot === progress.favorites[pair.id]) ?? options[0];
+  const first = favoriteWords(pair, progress)[0];
+  return options.find(item => item.text === first) ?? options[0];
 }
 export function makeChoices(pair: Pair, progress: Progress, pool: Pair[] = pairsFor(pair.piece)): Pair[] {
   const target = chosenMnemonic(pair, progress).text.toLocaleLowerCase('uk');

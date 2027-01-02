@@ -1,4 +1,4 @@
-import { allMnemonics, pairs } from './model';
+import { allMnemonics, favoriteWords, pairs } from './model';
 import type { Piece, Progress } from './model';
 
 export type Scope = 'edges' | 'corners' | 'all';
@@ -44,9 +44,9 @@ export function pairRows(piece: Piece, input: string, progress: Progress, select
     const key = piece + ':' + index;
     const found = pairMap.get(piece + ':' + pair);
     const all = found ? allMnemonics(found, progress) : [];
-    const favorite = found ? progress.favorites[found.id] : undefined;
+    const fav = new Set(found ? favoriteWords(found, progress) : []);
     const sorted = [...all].sort((a, b) =>
-      Number(b.slot === favorite) - Number(a.slot === favorite) ||
+      Number(fav.has(b.text)) - Number(fav.has(a.text)) ||
       Number(b.kind === 'custom') - Number(a.kind === 'custom'));
     const base = [...new Set(sorted.map(m => m.text))].slice(0, 4);
     const custom = progress.solveWords?.[piece + ':' + pair] ?? [];

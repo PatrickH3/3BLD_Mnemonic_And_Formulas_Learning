@@ -3,7 +3,7 @@ import SolveLog from './SolveJournal';
 import { loadSolves, parseSolves, replaceSolves } from './solveLog';
 import type { Piece as SolvePiece } from './solveLog';
 import { Capacitor } from '@capacitor/core';
-import { allMnemonics, customMnemonic, lettersFor, pairsFor, pairById, loadProgress, parseProgress, resetProgress, storageKey } from './model';
+import { allMnemonics, customMnemonic, favoriteWords, lettersFor, pairsFor, pairById, loadProgress, parseProgress, resetProgress, storageKey, toggleFavorite } from './model';
 import type { Attempt, Mnemonic, Pair, Piece, Progress } from './model';
 import Training from './Training';
 import MnemonicImage, { hasBundledImage } from './MnemonicImage';
@@ -142,17 +142,12 @@ export default function App() {
     setSelectedId(id);
     setProgress(old => ({ ...old, lastPairId: id }));
   }
-  function favorite(slot: number) {
+  function favorite(word: string) {
     if (!selected) return;
-    setProgress(old => {
-      const favorites = { ...old.favorites };
-      if (favorites[selected.id] === slot) delete favorites[selected.id];
-      else favorites[selected.id] = slot;
-      return { ...old, favorites, lastPairId: selected.id };
-    });
+    setProgress(old => toggleFavorite(old, selected.id, word));
   }
-  function setFavorite(id: number, slot: number) {
-    setProgress(old => ({ ...old, favorites: { ...old.favorites, [id]: slot }, lastPairId: id }));
+  function setFavorite(id: number, word: string) {
+    setProgress(old => toggleFavorite(old, id, word));
   }
   function addCustom(m: Mnemonic) {
     if (!selected) return;
@@ -168,9 +163,13 @@ export default function App() {
       }
     } catch (error) { setImageMessage(error instanceof Error ? error.message : 'Не вдалося видалити картинку.'); return; }
     setProgress(old => {
+      const removed = (old.custom?.[selected.id] ?? []).find(item => item.slot === slot)?.text;
+      const key = String(selected.id);
+      const kept = (old.favorites[key] ?? []).filter(word => word !== removed);
       const favorites = { ...old.favorites };
-      if (favorites[selected.id] === slot) delete favorites[selected.id];
-      return { ...old, favorites, custom: { ...old.custom, [selected.id]: (old.custom?.[selected.id] ?? []).filter(m => m.slot !== slot) } };
+      if (kept.length) favorites[key] = kept;
+      else delete favorites[key];
+      return { ...old, favorites, custom: { ...old.custom, [selected.id]: (old.custom?.[selected.id] ?? []).filter(item => item.slot !== slot) } };
     });
   }
   async function makeImage(pairId: number, mnemonic: Mnemonic) {
@@ -269,7 +268,7 @@ export default function App() {
   }
 
   return <main className={screen === 'timer' && timerRunning ? 'shell timer-focus' : 'shell'}>
-    {!(screen === 'timer' && timerRunning) && <header className="topbar">
+    {screen !== 'timer' && !timerRunning && <header className="topbar">
       <button type="button" className="menu-button" aria-label="Меню" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h16" />
@@ -278,17 +277,17 @@ export default function App() {
       <div>
         <p className="eyebrow">Тренажер для Блайнду</p>
         <h1>{sections.find(item => item.id === screen)?.label ?? 'Таймер'}</h1>
-        <a className="version-link" href="/UFR-3-Style-Trainer-1.1.apk" download="UFR-3-Style-Trainer-1.1.apk">Завантажити версію 1.1</a>
       </div>
     </header>}
     {menuOpen && <div className="drawer-backdrop" onClick={() => setMenuOpen(false)}>
       <nav className="drawer" aria-label="Розділи" onClick={event => event.stopPropagation()}>
         {sections.map(item => <button key={item.id} type="button" className={screen === item.id ? 'nav-item drawer-item active' : 'nav-item drawer-item'}
           aria-current={screen === item.id ? 'page' : undefined} onClick={() => openSection(item.id)}>{item.label}</button>)}
+        <a className="version-link drawer-version" href="/UFR-3-Style-Trainer-1.1.apk" download="UFR-3-Style-Trainer-1.1.apk">Завантажити версію 1.1</a>
       </nav>
     </div>}
     {notice && <p className="notice" role="status">{notice}</p>}
-    <div hidden={screen !== 'timer'}><TimerScreen enabled={screen === 'timer'} onRunning={onTimerRunning} progress={progress} onFavorite={setFavorite} /></div>
+    <div hidden={screen !== 'timer'}><TimerScreen enabled={screen === 'timer'} onRunning={onTimerRunning} progress={progress} onFavorite={setFavorite} onOpenMenu={() => setMenuOpen(true)} onOpenJournal={() => openSection('journal')} /></div>
     <div hidden={screen !== 'journal'}><TimerJournal progress={progress} onFavorite={setFavorite} /></div>
     <div hidden={screen !== 'solves'}><SolveLog key={trainingVersion} progress={progress} apiKey={apiKey}
       cloudAccount={cloudAccount} cloudToken={cloudToken} onAddWord={addSolveWord} openSettings={() => { setScreen('settings'); setNotice(''); }} /></div>
@@ -374,7 +373,7 @@ export default function App() {
         <div className="pair-grid">
           {visiblePairs.map(pair => <button key={pair.id} className={selected?.id === pair.id ? 'chip pair-chip active' : 'chip pair-chip'}
             aria-pressed={selected?.id === pair.id} onClick={() => choosePair(pair.id)}>
-            <PairMark piece={piece} text={pair.pair} star={progress.favorites[pair.id] !== undefined} />
+            <PairMark piece={piece} text={pair.pair} star={favoriteWords(pair, progress).length > 0} />
           </button>)}
         </div>
       </section>
@@ -390,9 +389,9 @@ export default function App() {
               <p className="kind">{m.kind === 'custom' ? 'Власна' : m.kind === 'character' ? 'Персонаж' : 'Слово'}</p>
               <h3><MarkedText piece={selected.piece} l1={selected.l1} l2={selected.l2} text={m.text} marks={m.highlightIndices} /></h3>
               {m.description && <p className="description">{m.description}</p>}
-              <button className="favorite" aria-pressed={progress.favorites[selected.id] === m.slot}
-                onClick={() => favorite(m.slot)}>
-                {progress.favorites[selected.id] === m.slot ? '★ Улюблена' : '☆ Обрати'}
+              <button className="favorite" aria-pressed={favoriteWords(selected, progress).includes(m.text)}
+                onClick={() => favorite(m.text)}>
+                {favoriteWords(selected, progress).includes(m.text) ? '★ Улюблена' : '☆ Обрати'}
               </button>
               {!hasBundledImage(m) && <details className="prompt-editor">
                 <summary>Промпт для генерації</summary>

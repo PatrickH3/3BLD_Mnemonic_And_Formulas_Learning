@@ -8,7 +8,7 @@ import { updateSolves, useSolves } from './solveStore';
 
 export default function TimerJournal({ progress, onFavorite }: {
   progress: Progress;
-  onFavorite: (pairId: number, slot: number) => void;
+  onFavorite: (pairId: number, word: string) => void;
 }) {
   const solves = useSolves();
   const [openId, setOpenId] = useState<string | null>(null);

@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { allMnemonics, pairsFor, type Mnemonic, type Progress } from '../model';
-import { chosenMnemonic } from '../studyLogic';
+import { allMnemonics, favoriteWords, pairsFor, type Mnemonic, type Pair, type Progress } from '../model';
 import { LetterFace, PairMark } from '../stickers';
 import { scrambleCube, type Move } from './cube';
 import { solveBlind } from './blindTrace';
 import type { StoredBlind, StoredOrient, StoredTarget } from './stats';
 
+type FavoriteToggle = (pairId: number, word: string) => void;
+
 export function BlindSheet({ moves, progress, onFavorite, onClose }: {
   moves: Move[];
   progress: Progress;
-  onFavorite: (pairId: number, slot: number) => void;
+  onFavorite: FavoriteToggle;
   onClose: () => void;
 }) {
   const result = useMemo(() => {
@@ -47,7 +48,7 @@ export function BlindSheet({ moves, progress, onFavorite, onClose }: {
 export function SolutionView({ solution, progress, onFavorite }: {
   solution: StoredBlind;
   progress: Progress;
-  onFavorite: (pairId: number, slot: number) => void;
+  onFavorite: FavoriteToggle;
 }) {
   return <>
     <PieceBlock title="Ребра (UF)" piece="edges" buffer="UF" pairs={solution.edges} parityLabel={solution.parity ? 'Паритет → UR' : ''} progress={progress} onFavorite={onFavorite} />
@@ -67,6 +68,30 @@ export function SolutionView({ solution, progress, onFavorite }: {
   </>;
 }
 
+export function CompactTrace({ solution, progress }: { solution: StoredBlind; progress: Progress }) {
+  return <div className="trace-compact">
+    <CompactPiece title="Ребра (UF)" piece="edges" pairs={solution.edges} progress={progress} />
+    <CompactPiece title="Кути (UFR)" piece="corners" pairs={solution.corners} progress={progress} />
+  </div>;
+}
+
+function CompactPiece({ title, piece, pairs, progress }: {
+  title: string;
+  piece: 'edges' | 'corners';
+  pairs: StoredTarget[];
+  progress: Progress;
+}) {
+  const rows = useMemo(() => traceRows(piece, pairs, progress), [piece, pairs, progress]);
+  return <section className="trace-piece">
+    <h3>{title}</h3>
+    {rows.length === 0 && <span className="muted">Немає цілей</span>}
+    {rows.length > 0 && <>
+      <LetterLine piece={piece} rows={rows} />
+      <WordLine rows={rows} />
+    </>}
+  </section>;
+}
+
 function PieceBlock({ title, piece, buffer, pairs, parityLabel, progress, onFavorite }: {
   title: string;
   piece: 'edges' | 'corners';
@@ -74,18 +99,10 @@ function PieceBlock({ title, piece, buffer, pairs, parityLabel, progress, onFavo
   pairs: StoredTarget[];
   parityLabel: string;
   progress: Progress;
-  onFavorite: (pairId: number, slot: number) => void;
+  onFavorite: FavoriteToggle;
 }) {
   const [open, setOpen] = useState<number | null>(null);
-  const catalog = useMemo(() => new Map(pairsFor(piece).map(item => [item.pair, item])), [piece]);
-  const rows = pairs.map(pair => {
-    const letters = pair.letters.length >= 2 ? pair.letters.slice(0, 2) : '';
-    const found = letters ? catalog.get(letters) : undefined;
-    const options = found ? allMnemonics(found, progress) : [];
-    const chosen = found && options.length > 0 ? chosenMnemonic(found, progress) : undefined;
-    const saved = found ? progress.favorites[found.id] !== undefined : false;
-    return { pair, letters, found, options, chosen, saved };
-  });
+  const rows = useMemo(() => traceRows(piece, pairs, progress), [piece, pairs, progress]);
   const opened = open === null ? undefined : rows[open];
   return <section className="bld-block">
     <div className="bld-block-head">
@@ -94,27 +111,10 @@ function PieceBlock({ title, piece, buffer, pairs, parityLabel, progress, onFavo
     </div>
     {rows.length === 0 && <span className="muted">Немає цілей</span>}
     {rows.length > 0 && <>
-      <div className="bld-letters">
-        {rows.map((row, index) => <span className="bld-letter" key={`${row.pair.letters}-${index}`}>
-          {index > 0 && <span className="bld-dot">·</span>}
-          {row.found && row.options.length > 0 ? <button type="button" className="bld-pair-hit" aria-expanded={open === index}
-            onClick={() => setOpen(open === index ? null : index)}>
-            <PairMark piece={piece} text={row.letters} size="compact" star={row.saved} />
-          </button> : row.letters
-            ? <PairMark piece={piece} text={row.letters} size="compact" />
-            : <LetterFace piece={piece} letter={row.pair.letters || '?'} />}
-        </span>)}
-      </div>
-      <div className="bld-wordline">
-        {rows.map((row, index) => <span className="bld-letter" key={`word-${row.pair.letters}-${index}`}>
-          {index > 0 && <span className="bld-dot">·</span>}
-          {row.chosen && row.found ? <button type="button" className={row.saved ? 'bld-picked fav' : 'bld-picked'}
-            onClick={() => setOpen(open === index ? null : index)}>{row.chosen.text}</button>
-            : <span className="muted">—</span>}
-        </span>)}
-      </div>
+      <LetterLine piece={piece} rows={rows} onOpen={index => setOpen(open === index ? null : index)} open={open} />
+      <WordLine rows={rows} onOpen={index => setOpen(open === index ? null : index)} />
       {opened?.found && <Picker pairId={opened.found.id} options={opened.options}
-        selected={progress.favorites[opened.found.id]} onFavorite={onFavorite} onDone={() => setOpen(null)} />}
+        selected={favoriteWords(opened.found, progress)} onFavorite={onFavorite} />}
     </>}
     <div className="bld-cards">
       {pairs.map((pair, index) => <article className="bld-card" key={`${pair.letters}-${pair.stickers.join('-')}-${index}`}>
@@ -128,14 +128,13 @@ function PieceBlock({ title, piece, buffer, pairs, parityLabel, progress, onFavo
         </div>
         {pair.mnemonics.length > 0 && <ul className="bld-words">
           {pair.mnemonics.map((word, wordIndex) => {
-            const letters = pair.letters.length >= 2 ? pair.letters.slice(0, 2) : '';
-            const found = letters ? catalog.get(letters) : undefined;
-            const match = found ? allMnemonics(found, progress).find(item => item.text === word) : undefined;
-            const chosen = Boolean(found && match && progress.favorites[found.id] === match.slot);
+            const row = rows[index];
+            const match = row?.found ? row.options.find(item => item.text === word) : undefined;
+            const chosen = Boolean(row?.found && match && favoriteWords(row.found, progress).includes(match.text));
             return <li key={`${word}-${wordIndex}`}>
-              {found && match
+              {row?.found && match
                 ? <button type="button" className={chosen ? 'word-hit on' : 'word-hit'} aria-pressed={chosen}
-                  onClick={() => onFavorite(found.id, match.slot)}>{chosen ? `★ ${word}` : word}</button>
+                  onClick={() => onFavorite(row.found!.id, match.text)}><Star on={chosen} />{word}</button>
                 : word}
             </li>;
           })}
@@ -149,20 +148,76 @@ function PieceBlock({ title, piece, buffer, pairs, parityLabel, progress, onFavo
   </section>;
 }
 
-function Picker({ pairId, options, selected, onFavorite, onDone }: {
+type TraceRow = {
+  pair: StoredTarget;
+  letters: string;
+  found?: Pair;
+  options: Mnemonic[];
+  line: string;
+  favorite: boolean;
+};
+
+function traceRows(piece: 'edges' | 'corners', pairs: StoredTarget[], progress: Progress): TraceRow[] {
+  const catalog = new Map(pairsFor(piece).map(item => [item.pair, item]));
+  return pairs.map(pair => {
+    const letters = pair.letters.length >= 2 ? pair.letters.slice(0, 2) : '';
+    const found = letters ? catalog.get(letters) : undefined;
+    const options = found ? allMnemonics(found, progress) : [];
+    const loved = found ? favoriteWords(found, progress) : [];
+    const line = loved.length ? loved.join(', ') : options[0]?.text ?? '—';
+    return { pair, letters, found, options, line, favorite: loved.length > 0 };
+  });
+}
+
+function LetterLine({ piece, rows, onOpen, open }: {
+  piece: 'edges' | 'corners';
+  rows: TraceRow[];
+  onOpen?: (index: number) => void;
+  open?: number | null;
+}) {
+  return <div className="bld-letters">
+    {rows.map((row, index) => <span className="bld-letter" key={`${row.pair.letters}-${index}`}>
+      {index > 0 && <span className="bld-dot">·</span>}
+      {row.found && row.options.length > 0 && onOpen ? <button type="button" className="bld-pair-hit" aria-expanded={open === index}
+        onClick={() => onOpen(index)}>
+        <PairMark piece={piece} text={row.letters} size="compact" star={row.favorite} />
+      </button> : row.letters
+        ? <PairMark piece={piece} text={row.letters} size="compact" star={row.favorite} />
+        : <LetterFace piece={piece} letter={row.pair.letters || '?'} />}
+    </span>)}
+  </div>;
+}
+
+function WordLine({ rows, onOpen }: { rows: TraceRow[]; onOpen?: (index: number) => void }) {
+  return <div className="bld-wordline">
+    {rows.map((row, index) => <span className="bld-letter" key={`word-${row.pair.letters}-${index}`}>
+      {index > 0 && <span className="bld-dot">·</span>}
+      {row.found && row.line !== '—' && onOpen
+        ? <button type="button" className={row.favorite ? 'bld-picked fav' : 'bld-picked'} onClick={() => onOpen(index)}>{row.line}</button>
+        : <span className={row.favorite ? 'bld-picked fav' : 'muted'}>{row.line}</span>}
+    </span>)}
+  </div>;
+}
+
+function Picker({ pairId, options, selected, onFavorite }: {
   pairId: number;
   options: Mnemonic[];
-  selected: number | undefined;
-  onFavorite: (pairId: number, slot: number) => void;
-  onDone: () => void;
+  selected: string[];
+  onFavorite: FavoriteToggle;
 }) {
   return <div className="bld-pick">
-    {options.map(mnemonic => <button type="button" key={mnemonic.slot}
-      className={selected === mnemonic.slot ? 'bld-choice on' : 'bld-choice'}
-      onClick={() => { onFavorite(pairId, mnemonic.slot); onDone(); }}>
-      {mnemonic.text}
-    </button>)}
+    {options.map(mnemonic => {
+      const on = selected.includes(mnemonic.text);
+      return <button type="button" key={mnemonic.slot} className={on ? 'bld-choice on' : 'bld-choice'} aria-pressed={on}
+        onClick={() => onFavorite(pairId, mnemonic.text)}>
+        <Star on={on} />{mnemonic.text}
+      </button>;
+    })}
   </div>;
+}
+
+function Star({ on }: { on: boolean }) {
+  return <span className={on ? 'star on' : 'star'} aria-hidden="true">{on ? '★' : '☆'}</span>;
 }
 
 function cycleText(buffer: string, pair: StoredTarget): string {

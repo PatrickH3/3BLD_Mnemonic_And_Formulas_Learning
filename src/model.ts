@@ -65,7 +65,8 @@ export function pairsFor(piece: Piece): Pair[] {
 }
 export type Progress = {
   version: 1;
-  favorites: Record<string, number>;
+  /** Pair id → favorite words. Corner ids and edge ids never share a key. */
+  favorites: Record<string, string[]>;
   lastPairId: number | null;
   reviews?: Record<string, Review>;
   attempts?: Attempt[];
@@ -87,6 +88,21 @@ export function customMnemonic(pair: Pair, text: string, slot: number): Mnemonic
 }
 export function allMnemonics(pair: Pair, progress: Progress): Mnemonic[] {
   return [...pair.mnemonics, ...(progress.custom?.[pair.id] ?? [])];
+}
+export function favoriteWords(pair: Pair, progress: Progress): string[] {
+  const saved = progress.favorites[String(pair.id)];
+  if (!saved?.length) return [];
+  const known = new Set(allMnemonics(pair, progress).map(item => item.text));
+  return saved.filter(word => known.has(word));
+}
+export function toggleFavorite(progress: Progress, id: number, word: string): Progress {
+  const key = String(id);
+  const current = progress.favorites[key] ?? [];
+  const next = current.includes(word) ? current.filter(item => item !== word) : [...current, word];
+  const favorites = { ...progress.favorites };
+  if (next.length === 0) delete favorites[key];
+  else favorites[key] = next;
+  return { ...progress, favorites, lastPairId: id };
 }
 export function resetProgress(progress: Progress, scope: string, piece?: Piece): Progress {
   const keep = (id: number) => {
@@ -122,13 +138,12 @@ export function parseProgress(value: unknown): Progress {
       });
     }
   }
-  const favorites: Record<string, number> = {};
-  for (const [id, slot] of Object.entries(obj.favorites)) {
+  const favorites: Record<string, string[]> = {};
+  for (const [id, value] of Object.entries(obj.favorites)) {
     const pair = pairById.get(Number(id));
-    if (!pair || String(pair.id) !== id || typeof slot !== 'number' || ![...pair.mnemonics, ...(custom[id] ?? [])].some(m => m.slot === slot)) {
-      throw new Error('Резервна копія містить невідому пару або слот.');
-    }
-    favorites[id] = slot;
+    if (!pair || String(pair.id) !== id) throw new Error('Резервна копія містить невідому пару або слот.');
+    const words = favoriteWordsFrom(value, [...pair.mnemonics, ...(custom[id] ?? [])]);
+    if (words.length) favorites[id] = words;
   }
   if (obj.lastPairId !== null && (typeof obj.lastPairId !== 'number' || !pairById.has(obj.lastPairId))) {
     throw new Error('Некоректна остання пара.');
@@ -164,6 +179,20 @@ export function parseProgress(value: unknown): Progress {
     }
   }
   return { version: 1, favorites, lastPairId: obj.lastPairId as number | null, reviews, attempts: attempts.slice(-2000), custom, solveWords };
+}
+function favoriteWordsFrom(value: unknown, known: Mnemonic[]): string[] {
+  const bySlot = new Map(known.map(item => [item.slot, item.text]));
+  const texts = new Set(known.map(item => item.text));
+  const raw = typeof value === 'number' ? [bySlot.get(value)] : typeof value === 'string' ? [value] : value;
+  if (!Array.isArray(raw)) throw new Error('Резервна копія містить невідому пару або слот.');
+  const words: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') throw new Error('Резервна копія містить невідому пару або слот.');
+    const text = item.trim();
+    if (!text || text.length > 100 || !texts.has(text)) throw new Error('Резервна копія містить невідому пару або слот.');
+    if (!words.includes(text)) words.push(text);
+  }
+  return words;
 }
 export function loadProgress(): Progress {
   try {

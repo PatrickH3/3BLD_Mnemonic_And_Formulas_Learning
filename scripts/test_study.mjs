@@ -43,7 +43,11 @@ try {
   assert.equal(reset.reviews[a.id], undefined);
   assert.ok(reset.reviews[b.id]);
   assert.equal(reset.attempts.length, 1);
-  assert.equal(reset.favorites[a.id], 5);
+  assert.deepEqual(reset.favorites[a.id], ['алмаз']);
+  const other = a.mnemonics.find(item => item.text !== 'алмаз').text;
+  const many = model.parseProgress({ ...progress, favorites: { [a.id]: ['алмаз', other] } });
+  assert.deepEqual(model.favoriteWords(a, many), ['алмаз', other]);
+  assert.deepEqual(model.toggleFavorite(many, a.id, 'алмаз').favorites[String(a.id)], [other]);
   assert.equal(reset.custom[a.id][0].text, 'алмаз');
   assert.equal(Object.keys(model.resetProgress(restored, 'all').reviews).length, 0);
   assert.throws(() => model.parseProgress({ ...progress, custom: { [a.id]: [{ slot: 5, text: 'помилка' }] } }));
