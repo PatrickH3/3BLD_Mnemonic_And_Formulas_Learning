@@ -13,6 +13,7 @@ import { generateCloudflareImage } from './cloudflareImages';
 import { deleteImage, exportImages, imageKey, imageKeys, parseImages, replaceImages, saveImage } from './imageStore';
 import { LetterFace, MarkedText, PairMark, letterStyle, lettersByColor } from './stickers';
 import TimerScreen from './timer/TimerScreen';
+import TimerJournal from './timer/TimerJournal';
 
 const secretsKey = 'ufr-3style-secrets-v1';
 function loadSecrets(): { apiKey: string; cloudAccount: string; cloudToken: string } {
@@ -61,7 +62,7 @@ export default function App() {
     return saved?.l1 ?? lettersFor(saved?.piece ?? 'corners')[0].letter;
   });
   const [selectedId, setSelectedId] = useState<number | null>(progress.lastPairId);
-  const [screen, setScreen] = useState<'timer' | 'learn' | 'training' | 'solves' | 'settings'>('timer');
+  const [screen, setScreen] = useState<'timer' | 'journal' | 'learn' | 'training' | 'solves' | 'settings'>('timer');
   const [menuOpen, setMenuOpen] = useState(false);
   const [timerRunning, setTimerRunning] = useState(false);
   const [byColor, setByColor] = useState(false);
@@ -84,6 +85,7 @@ export default function App() {
   const onTimerRunning = useCallback((running: boolean) => setTimerRunning(running), []);
   const sections = [
     { id: 'timer', label: 'Таймер' },
+    { id: 'journal', label: 'Журнал' },
     { id: 'learn', label: 'Навчання' },
     { id: 'training', label: 'Практика' },
     { id: 'solves', label: 'Журнал 3BLD' },
@@ -274,8 +276,8 @@ export default function App() {
         </svg>
       </button>
       <div>
-        <p className="eyebrow">КУБИК РУБІКА · 3×3</p>
-        <h1>{screen === 'timer' ? 'Таймер' : 'UFR 3-Style'}</h1>
+        <p className="eyebrow">Тренажер для Блайнду</p>
+        <h1>{sections.find(item => item.id === screen)?.label ?? 'Таймер'}</h1>
         <a className="version-link" href="/UFR-3-Style-Trainer-1.1.apk" download="UFR-3-Style-Trainer-1.1.apk">Завантажити версію 1.1</a>
       </div>
     </header>}
@@ -287,6 +289,7 @@ export default function App() {
     </div>}
     {notice && <p className="notice" role="status">{notice}</p>}
     <div hidden={screen !== 'timer'}><TimerScreen enabled={screen === 'timer'} onRunning={onTimerRunning} progress={progress} onFavorite={setFavorite} /></div>
+    <div hidden={screen !== 'journal'}><TimerJournal progress={progress} onFavorite={setFavorite} /></div>
     <div hidden={screen !== 'solves'}><SolveLog key={trainingVersion} progress={progress} apiKey={apiKey}
       cloudAccount={cloudAccount} cloudToken={cloudToken} onAddWord={addSolveWord} openSettings={() => { setScreen('settings'); setNotice(''); }} /></div>
     <div hidden={screen !== 'training'}><Training key={trainingVersion} progress={progress} onRecord={recordAnswer} generatedKeys={generatedKeys}

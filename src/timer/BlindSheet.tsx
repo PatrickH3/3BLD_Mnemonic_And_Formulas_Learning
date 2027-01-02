@@ -3,7 +3,8 @@ import { allMnemonics, pairsFor, type Mnemonic, type Progress } from '../model';
 import { chosenMnemonic } from '../studyLogic';
 import { LetterFace, PairMark } from '../stickers';
 import { scrambleCube, type Move } from './cube';
-import { solveBlind, type BlindPair, type BlindSolution, type Oriented } from './blindTrace';
+import { solveBlind } from './blindTrace';
+import type { StoredBlind, StoredOrient, StoredTarget } from './stats';
 
 export function BlindSheet({ moves, progress, onFavorite, onClose }: {
   moves: Move[];
@@ -43,8 +44,8 @@ export function BlindSheet({ moves, progress, onFavorite, onClose }: {
   </div>;
 }
 
-function SolutionView({ solution, progress, onFavorite }: {
-  solution: BlindSolution;
+export function SolutionView({ solution, progress, onFavorite }: {
+  solution: StoredBlind;
   progress: Progress;
   onFavorite: (pairId: number, slot: number) => void;
 }) {
@@ -70,7 +71,7 @@ function PieceBlock({ title, piece, buffer, pairs, parityLabel, progress, onFavo
   title: string;
   piece: 'edges' | 'corners';
   buffer: string;
-  pairs: BlindPair[];
+  pairs: StoredTarget[];
   parityLabel: string;
   progress: Progress;
   onFavorite: (pairId: number, slot: number) => void;
@@ -126,7 +127,18 @@ function PieceBlock({ title, piece, buffer, pairs, parityLabel, progress, onFavo
           {pair.parity && <span className="bld-badge">parity</span>}
         </div>
         {pair.mnemonics.length > 0 && <ul className="bld-words">
-          {pair.mnemonics.map((word, wordIndex) => <li key={`${word}-${wordIndex}`}>{word}</li>)}
+          {pair.mnemonics.map((word, wordIndex) => {
+            const letters = pair.letters.length >= 2 ? pair.letters.slice(0, 2) : '';
+            const found = letters ? catalog.get(letters) : undefined;
+            const match = found ? allMnemonics(found, progress).find(item => item.text === word) : undefined;
+            const chosen = Boolean(found && match && progress.favorites[found.id] === match.slot);
+            return <li key={`${word}-${wordIndex}`}>
+              {found && match
+                ? <button type="button" className={chosen ? 'word-hit on' : 'word-hit'} aria-pressed={chosen}
+                  onClick={() => onFavorite(found.id, match.slot)}>{chosen ? `★ ${word}` : word}</button>
+                : word}
+            </li>;
+          })}
         </ul>}
         {pair.formula
           ? <code className="bld-formula">{pair.formula}</code>
@@ -153,13 +165,13 @@ function Picker({ pairId, options, selected, onFavorite, onDone }: {
   </div>;
 }
 
-function cycleText(buffer: string, pair: BlindPair): string {
+function cycleText(buffer: string, pair: StoredTarget): string {
   const [first, second] = pair.stickers;
   if (first && second) return `${buffer} → ${first} → ${second}`;
   return first ?? buffer;
 }
 
-function orientLabel(item: Oriented): string {
+function orientLabel(item: StoredOrient): string {
   if (item.turn === 'flip') return `Ребро ${item.slot} (${item.stickers.join(' / ')}) перевернуте`;
   const way = item.turn === 'CW' ? 'за годинниковою' : 'проти годинникової';
   return `Кут ${item.slot} (${item.stickers.join(' / ')}) — ${item.turn}, ${way}`;

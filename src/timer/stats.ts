@@ -1,11 +1,39 @@
 export type Penalty = 'ok' | '+2' | 'dnf';
 
+export type StoredTarget = {
+  letters: string;
+  stickers: string[];
+  cycleBreak: boolean;
+  parity: boolean;
+  note: string;
+  formula: string;
+  mnemonics: string[];
+};
+
+export type StoredOrient = {
+  piece: 'edges' | 'corners';
+  slot: string;
+  stickers: string[];
+  turn: 'flip' | 'CW' | 'CCW';
+};
+
+/** Знімок Blind Solution на момент зупинки таймера. */
+export type StoredBlind = {
+  edges: StoredTarget[];
+  corners: StoredTarget[];
+  parity: boolean;
+  flips: StoredOrient[];
+  twists: StoredOrient[];
+  parityAlg: string;
+};
+
 export type TimerSolve = {
   id: string;
   ms: number; // чистий час, без +2
   penalty: Penalty;
   scramble: string;
   at: number; // Date.now()
+  blind?: StoredBlind;
 };
 
 export type SessionStats = {

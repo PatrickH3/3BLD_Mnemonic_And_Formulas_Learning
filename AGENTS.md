@@ -5,7 +5,13 @@ Read this section first. The 2027-01-01 notes below still apply and must not be 
 
 ## What the app is now
 
-Offline Ukrainian 3-Style trainer for 3x3 blind, plus a speedcube timer. The home screen is the timer. Learn, practice, the scramble journal and settings open from the drawer in [src/App.tsx](src/App.tsx). Default `screen` is `'timer'`.
+Offline Ukrainian 3-Style trainer for 3x3 blind, plus a speedcube timer. The home screen is the timer. The drawer order is timer, **Журнал** (automatic timer history), learn, practice, **Журнал 3BLD** (manual memo words, do not merge these stores), settings. The visible product name is **Тренажер для Блайнду** (`index.html`, Capacitor `appName`, Android `strings.xml`). The npm package name stays `ufr-3style-trainer`.
+
+Timer solves, including a snapshot of `solveBlind` at the moment of stop, live in `localStorage` key `ufr-3style-timer-v1` (version 2) through [src/timer/solveStore.ts](src/timer/solveStore.ts). Version 1 records without `blind` still load. Penalty edits and deletes go through that store so the journal and the timer stay in sync. Do not write this list from a second `useState`.
+
+Scramble controls sit between the clock and the cube net: new, copy, previous, next. History is a cursor over generated scrambles, not a one-way stack. A stopped solve appends a fresh scramble and keeps the solved one one step back.
+
+In Blind Solution, tapping a mnemonic on the pair card calls `setFavorite` for that pair id. That is the same `progress.favorites` map as Learn.
 
 Android debug build is **1.1** (`versionCode` 2) in [android/app/build.gradle](android/app/build.gradle). The web shell links to `public/UFR-3-Style-Trainer-1.1.apk`. A fresh installable file is also produced by the **Android Debug APK** workflow; its artifact is `app-debug-apk`.
 
