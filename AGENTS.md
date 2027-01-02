@@ -3,6 +3,14 @@
 This file is the handoff for later agents (Claude Code, Codex, Anti-Gravity, Grok).
 Read this section first. The 2027-01-01 notes below still apply and must not be undone.
 
+## Stable snapshot — do not move
+
+**`v1.1-stable`** is the return point for this app (timer, Blind Solution, letter colors, both journals, Android 1.1). It is an immovable Git tag and a GitHub Release.
+
+- Keep working on `main`. New commits belong there.
+- Never delete, move, or force-update `v1.1-stable`. The older tag `v1.0-stable` is a previous snapshot; leave it too.
+- To restore this exact tree, check out `v1.1-stable` or branch from it. Do not rewrite `main` history unless the user explicitly asks to roll the default branch back.
+
 ## What the app is now
 
 Offline Ukrainian 3-Style trainer for 3x3 blind, plus a speedcube timer. The home screen is the timer. The drawer order is timer, **Журнал** (automatic timer history), learn, practice, **Журнал 3BLD** (manual memo words, do not merge these stores), settings. The visible product name is **Тренажер для Блайнду** (`index.html`, Capacitor `appName`, Android `strings.xml`). The npm package name stays `ufr-3style-trainer`.
