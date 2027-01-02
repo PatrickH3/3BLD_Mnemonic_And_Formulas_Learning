@@ -267,7 +267,7 @@ export default function App() {
     }
   }
 
-  return <main className={screen === 'timer' && timerRunning ? 'shell timer-focus' : 'shell'}>
+  return <main className={screen === 'timer' ? (timerRunning ? 'shell timer-focus' : 'shell timer-home') : 'shell'}>
     {screen !== 'timer' && !timerRunning && <header className="topbar">
       <button type="button" className="menu-button" aria-label="Меню" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -287,7 +287,7 @@ export default function App() {
       </nav>
     </div>}
     {notice && <p className="notice" role="status">{notice}</p>}
-    <div hidden={screen !== 'timer'}><TimerScreen enabled={screen === 'timer'} onRunning={onTimerRunning} progress={progress} onFavorite={setFavorite} onOpenMenu={() => setMenuOpen(true)} onOpenJournal={() => openSection('journal')} /></div>
+    <div className="timer-slot" hidden={screen !== 'timer'}><TimerScreen enabled={screen === 'timer'} onRunning={onTimerRunning} progress={progress} onFavorite={setFavorite} onOpenMenu={() => setMenuOpen(true)} onOpenJournal={() => openSection('journal')} /></div>
     <div hidden={screen !== 'journal'}><TimerJournal progress={progress} onFavorite={setFavorite} /></div>
     <div hidden={screen !== 'solves'}><SolveLog key={trainingVersion} progress={progress} apiKey={apiKey}
       cloudAccount={cloudAccount} cloudToken={cloudToken} onAddWord={addSolveWord} openSettings={() => { setScreen('settings'); setNotice(''); }} /></div>
