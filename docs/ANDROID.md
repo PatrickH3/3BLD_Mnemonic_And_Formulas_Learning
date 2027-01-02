@@ -12,7 +12,7 @@ cd android
 ./gradlew assembleDebug
 ```
 
-Після змін вебінтерфейсу виконайте `npm run android:sync` із кореня. На Windows використовуйте `android\gradlew.bat assembleDebug`.
+Після змін вебінтерфейсу виконайте `npm run android:sync` із кореня. Папка `android/` уже в репозиторії (версія застосунку `1.1`, `versionCode` 2). CI викликає `npx cap sync android`, а не `cap add`, бо платформа вже додана. На Windows використовуйте `android\gradlew.bat assembleDebug`.
 
 Android-проєкт генерується в CI із конфігурації Capacitor та зафіксованих npm-залежностей. APK призначений для тестового встановлення. Перед оновленням експортуйте прогрес у налаштуваннях. На Android експорт відкриває системне меню обміну файлом JSON.
 
